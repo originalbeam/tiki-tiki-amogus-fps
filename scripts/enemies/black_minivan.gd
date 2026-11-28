@@ -674,6 +674,10 @@ func _explode() -> void:
 			if exp_pos.distance_to((e as Node3D).global_position) <= BLAST_RADIUS:
 				e.on_rpg_hit(exp_pos, Vector3.UP, null, BLAST_MAX_DAMAGE, BLAST_RADIUS)
 			continue
+		if e.is_in_group("robot_impostor_boss") and e.has_method("on_rpg_hit"):
+			if exp_pos.distance_to((e as Node3D).global_position) <= BLAST_RADIUS:
+				e.on_rpg_hit(exp_pos, Vector3.UP, null, BLAST_MAX_DAMAGE, BLAST_RADIUS, "explosion")
+			continue
 		if e.is_in_group("black_minivan") and e.has_method("on_rpg_hit"):
 			if exp_pos.distance_to((e as Node3D).global_position) <= 6.5:
 				e.on_rpg_hit(exp_pos, Vector3.UP, null)

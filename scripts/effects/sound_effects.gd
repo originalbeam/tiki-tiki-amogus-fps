@@ -441,3 +441,119 @@ static func create_heli_rotor_sound() -> AudioStream:
 	var wav := _make_wav_16bit(buf, sr, true)
 	_sound_cache["proc_mi24_rotor"] = wav
 	return wav
+
+static func create_robot_stomp_sound() -> AudioStream:
+	# Deep heavy mech hydraulic footstep thud + metallic clank!
+	if _sound_cache.has("proc_robot_stomp"):
+		return _sound_cache["proc_robot_stomp"]
+	var sr: int = 22050
+	var dur: float = 0.42
+	var n: int = int(sr * dur)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 67001
+	for i in range(n):
+		var t: float = float(i) / float(sr)
+		var sub_f: float = lerpf(92.0, 28.0, minf(1.0, t * 5.5))
+		var thud: float = sin(TAU * sub_f * t) * exp(-t * 9.5) * 0.85
+		var clank: float = (sin(TAU * 310.0 * t) * 0.35 + sin(TAU * 680.0 * t) * 0.18 + rng.randf_range(-0.35, 0.35)) * exp(-t * 24.0) * 0.42
+		buf[i] = clampf(thud + clank, -1.0, 1.0)
+	var wav := _make_wav_16bit(buf, sr, false)
+	_sound_cache["proc_robot_stomp"] = wav
+	return wav
+
+static func create_robot_jet_charge_sound() -> AudioStream:
+	# Rising jetpack turbine spool-up + mechanical warning alarm!
+	if _sound_cache.has("proc_robot_jet_charge"):
+		return _sound_cache["proc_robot_jet_charge"]
+	var sr: int = 22050
+	var dur: float = 0.95
+	var n: int = int(sr * dur)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 67002
+	var phase: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(sr)
+		var u: float = t / dur
+		var freq: float = lerpf(160.0, 1180.0, pow(u, 1.45))
+		phase += TAU * freq / float(sr)
+		var whine: float = (sin(phase) * 0.55 + sin(phase * 2.0) * 0.25) * (0.35 + 0.65 * u)
+		var hiss: float = rng.randf_range(-0.45, 0.45) * pow(u, 1.6) * 0.55
+		var beep_gate: float = 1.0 if fmod(t, 0.22) < 0.10 else 0.0
+		var alarm: float = sin(TAU * 840.0 * t) * beep_gate * 0.24
+		var env: float = minf(1.0, t * 14.0) * (1.0 - maxf(0.0, (u - 0.92) / 0.08))
+		buf[i] = clampf((whine * 0.55 + hiss + alarm) * env * 0.80, -1.0, 1.0)
+	var wav := _make_wav_16bit(buf, sr, false)
+	_sound_cache["proc_robot_jet_charge"] = wav
+	return wav
+
+static func create_robot_jet_dash_sound() -> AudioStream:
+	# Explosive twin-thruster afterburner blast roar!
+	if _sound_cache.has("proc_robot_jet_dash"):
+		return _sound_cache["proc_robot_jet_dash"]
+	var sr: int = 22050
+	var dur: float = 0.85
+	var n: int = int(sr * dur)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 67003
+	var prev: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(sr)
+		var u: float = t / dur
+		var white: float = rng.randf_range(-1.0, 1.0)
+		prev = prev * 0.72 + white * 0.28
+		var ignition: float = sin(TAU * lerpf(140.0, 42.0, minf(1.0, t * 7.0)) * t) * exp(-t * 7.5) * 0.75
+		var roar: float = (prev * 1.45 + sin(TAU * 78.0 * t) * 0.28 + sin(TAU * 155.0 * t) * 0.14)
+		var env: float = minf(1.0, t * 28.0) * (1.0 - maxf(0.0, (u - 0.72) / 0.28))
+		buf[i] = clampf((ignition + roar * 0.72) * env * 0.85, -1.0, 1.0)
+	var wav := _make_wav_16bit(buf, sr, false)
+	_sound_cache["proc_robot_jet_dash"] = wav
+	return wav
+
+static func create_robot_visor_crack_sound() -> AudioStream:
+	# Heavy armored visor shatter + robotic optic feedback screech!
+	if _sound_cache.has("proc_robot_visor_crack"):
+		return _sound_cache["proc_robot_visor_crack"]
+	var sr: int = 22050
+	var dur: float = 0.65
+	var n: int = int(sr * dur)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 67004
+	for i in range(n):
+		var t: float = float(i) / float(sr)
+		var crunch: float = rng.randf_range(-1.0, 1.0) * exp(-t * 14.0) * 0.65
+		var glass_ping: float = (sin(TAU * 2240.0 * t) * 0.30 + sin(TAU * 3480.0 * t) * 0.22) * exp(-t * 11.0)
+		var groan_f: float = lerpf(560.0, 145.0, minf(1.0, t / dur))
+		var groan: float = (sin(TAU * groan_f * t) * 0.45 + sin(TAU * groan_f * 1.5 * t) * 0.22) * exp(-t * 3.8)
+		buf[i] = clampf((crunch + glass_ping + groan) * 0.85, -1.0, 1.0)
+	var wav := _make_wav_16bit(buf, sr, false)
+	_sound_cache["proc_robot_visor_crack"] = wav
+	return wav
+
+static func create_robot_leg_break_sound() -> AudioStream:
+	# Metallic hydraulic joint rupture + pressurized hiss + electric spark!
+	if _sound_cache.has("proc_robot_leg_break"):
+		return _sound_cache["proc_robot_leg_break"]
+	var sr: int = 22050
+	var dur: float = 0.72
+	var n: int = int(sr * dur)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 67005
+	for i in range(n):
+		var t: float = float(i) / float(sr)
+		var snap: float = (sin(TAU * lerpf(240.0, 52.0, minf(1.0, t * 8.0)) * t) + rng.randf_range(-0.6, 0.6)) * exp(-t * 12.0) * 0.78
+		var hiss: float = rng.randf_range(-0.45, 0.45) * minf(1.0, t * 18.0) * exp(-t * 3.5)
+		var zap: float = sin(TAU * (1200.0 + sin(t * 95.0) * 420.0) * t) * exp(-t * 6.0) * 0.25
+		buf[i] = clampf((snap + hiss + zap) * 0.82, -1.0, 1.0)
+	var wav := _make_wav_16bit(buf, sr, false)
+	_sound_cache["proc_robot_leg_break"] = wav
+	return wav

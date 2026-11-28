@@ -70,6 +70,8 @@ func _process(delta: float) -> void:
 func _on_body_entered(body: Node3D) -> void:
 	if ignore_owner != null and body.is_in_group("tiger_hitbox") and body.get_meta("tiger_owner", null) == ignore_owner:
 		return
+	if ignore_owner != null and body.is_in_group("robot_hitbox") and body.get_meta("robot_owner", null) == ignore_owner:
+		return
 	if body.is_in_group("player"):
 		if body.has_method("take_damage"):
 			body.take_damage(damage)
