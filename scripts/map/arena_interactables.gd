@@ -930,6 +930,12 @@ func _fire_dshk_shot(dshk: Node3D, player: Node) -> void:
 			if is_instance_valid(to) and to.has_method("on_bullet_hit"):
 				if to.on_bullet_hit(zid, 78.0 * 1.8, hit_p, res.normal) and wm:
 					wm.hit_enemy.emit()
+		elif col and col.is_in_group("robot_hitbox"):
+			var ro = col.get_meta("robot_owner", null)
+			var zr: String = str(col.get_meta("hit_zone", ""))
+			if is_instance_valid(ro) and ro.has_method("on_bullet_hit"):
+				if ro.on_bullet_hit(zr, 78.0 * 1.8, 1.8, hit_p, res.normal) and wm:
+					wm.hit_enemy.emit()
 		elif col and col.is_in_group("black_van_hitbox"):
 			var vo = col.get_meta("van_owner", null)
 			var zv: String = str(col.get_meta("hit_zone", ""))

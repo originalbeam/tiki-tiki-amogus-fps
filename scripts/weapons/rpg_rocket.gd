@@ -197,10 +197,10 @@ func _physics_process(delta: float) -> void:
 			detonate(result.position, result.normal, col)
 			return
 			
-	# Proximity direct-hit check against regular enemies, Shahed drones & airborne Mi-24 (skip ground vehicles so exact hitboxes resolve!)
+	# Proximity direct-hit check against regular enemies, Shahed drones & airborne Mi-24 (skip ground vehicles/mechs so exact hitboxes resolve!)
 	var enemies := get_tree().get_nodes_in_group("enemy")
 	for e in enemies:
-		if not is_instance_valid(e) or not (e is Node3D) or e.is_in_group("tiger_boss") or e.is_in_group("black_minivan"):
+		if not is_instance_valid(e) or not (e is Node3D) or e.is_in_group("tiger_boss") or e.is_in_group("black_minivan") or e.is_in_group("robot_impostor_boss"):
 			continue
 		var enemy_pos: Vector3 = (e as Node3D).global_position
 		if e.is_in_group("mi24_boss"):
@@ -251,6 +251,10 @@ func detonate(hit_pos: Vector3, hit_normal: Vector3, direct_collider: Object = n
 				hit_any_enemy = true
 			continue
 		if e.is_in_group("mi24_boss") and e.has_method("on_rpg_hit"):
+			if e.on_rpg_hit(hit_pos, hit_normal, direct_collider, max_damage, blast_radius, ammo_mode):
+				hit_any_enemy = true
+			continue
+		if e.is_in_group("robot_impostor_boss") and e.has_method("on_rpg_hit"):
 			if e.on_rpg_hit(hit_pos, hit_normal, direct_collider, max_damage, blast_radius, ammo_mode):
 				hit_any_enemy = true
 			continue

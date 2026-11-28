@@ -6,6 +6,7 @@ const CheatMenuUIScript = preload("res://scripts/ui/cheat_menu_ui.gd")
 const MapTravelUIScript = preload("res://scripts/ui/map_travel_ui.gd")
 const TigerBossHUDScript = preload("res://scripts/ui/tiger_boss_hud.gd")
 const Mi24BossHUDScript = preload("res://scripts/ui/mi24_boss_hud.gd")
+const RobotBossHUDScript = preload("res://scripts/ui/robot_boss_hud.gd")
 const WeaponModDBScript = preload("res://scripts/weapons/weapon_mod_db.gd")
 const TacticalHUDWidgetsScript = preload("res://scripts/ui/tactical_hud_widgets.gd")
 const TacticalInvScript = preload("res://scripts/player/tactical_inventory.gd")
@@ -18,6 +19,7 @@ var consumable_progress_bar: PanelContainer = null
 var shop_tab_bar: HBoxContainer = null
 var shop_perks_container: Control = null
 var shop_active_tab: String = "gear" # "gear" or "perks"
+var robot_boss_hud: PanelContainer = null
 var boss_warning_label: Label = null
 var boss_warning_flash_t: float = 0.0
 
@@ -755,6 +757,16 @@ var handbook_db = {
 		],
 		"stats": "• Воздушный штурмовой босс! Барражирует над ареной, бьёт носовой пушкой ЯкБ-12.7 по лазерной указке, накрывает залпами НАР (красные кольца на земле), отстреливает тепловые ловушки (ЛТЦ) и высаживает десант!\n• Модульное уничтожение (HUD слева):\n  - Хвостовой рулевой винт (ХВОСТ): разрушение мгновенно отправляет вертолёт в неуправляемый штопор!\n  - 2 двигателя ТВ3-117 (ДВ-Л / ДВ-П): белые-горячие в тепловизоре; уничтожение обоих роняет борт!\n  - Блоки НАР (НАР-Л / НАР-П): взрываются с детонацией и лишают вертолёт ракетных залпов.\n  - Бронестекло кабины (ПИЛ / ОПЕР): пробивается ББ-патронами, L96A1, Kar98k, ДШКМ 12.7 мм или РПГ-7 — убийство оператора отключает пушку, пилота — сбивает вертолёт сразу!\n\n📜 СЕКРЕТНОЕ ДОСЬЕ:\n«Легендарный советский «Крокодил», прилетевший выяснить, кто взорвал все бочки на полигоне. Отлично разбирается со стационарного ДШКМ 12.7 мм, снайперки или меткой ракеты РПГ-7.»"
 	},
+	"enemy_robot": {
+		"title": "БОСС ГИГАНТСКИЙ РОБОТ-ИМПОСТОР (15 ВОЛНА)",
+		"bars": [
+			{"name": "Появление: 15 волна (Тяжёлый мех-босс)", "val": 100.0, "max": 100.0},
+			{"name": "Реактивный рывок + Роторная пушка + Клинок", "val": 100.0, "max": 100.0},
+			{"name": "Уязвимости: Ноги, Ранец, Визор (РПГ)", "val": 100.0, "max": 100.0},
+			{"name": "Награда: $580", "val": 100.0, "max": 100.0}
+		],
+		"stats": "• Пятиметровый бронированный мех-импостор! Лоб и торс отбивают пули — бейте точно по уязвимым узлам (отслеживаются в HUD слева):\n  - Ноги (НОГА-Л / НОГА-П): расстрел одной ноги сильно замедляет босса и ослабляет рывок; разрушение ОБЕИХ ног роняет его и ПОЛНОСТЬЮ ОБЕЗДВИЖИВАЕТ!\n  - Ранец-реактор на спине (РАНЕЦ): принимает урон от любого оружия! Обезвредьте ноги или уклонитесь от реактивного рывка, чтобы расстрелять ранец.\n  - Бронированный визор (ВИЗОР): пробивается из РПГ-7 за 5 точных попаданий (или всего за 3 выстрела тандемной БЧ ПГ-7ВР!).\n  - Реактивный рывок: перед рывком двигатели ранца загораются с воем турбин — уйдите в сторону, чтобы открыть спину босса!\n\n📜 СЕКРЕТНОЕ ДОСЬЕ:\n«Секретный проект «Омега-Сас». Слишком велик для вентиляции, поэтому проламывается напрямую на реактивной тяге.»"
+	},
 	"armor_vest": {
 		"title": "ТАКТИЧЕСКИЙ БРОНЕЖИЛЕТ",
 		"bars": [
@@ -971,6 +983,7 @@ func _setup_handbook_extra_buttons() -> void:
 			["BtnHB_Busik", "Бусик (3+ волна)", "enemy_busik"],
 			["BtnHB_Tiger", "Босс Tiger I (5 волна)", "enemy_tiger"],
 			["BtnHB_Mi24", "Босс Ми-24 (10 волна)", "enemy_mi24"],
+			["BtnHB_Robot", "Босс Робот-Импостор (15 волна)", "enemy_robot"],
 		]
 		for ei in range(extra_enemies.size()):
 			var ee: Array = extra_enemies[ei]
@@ -2101,6 +2114,8 @@ func setup_enemy_counter_ui() -> void:
 		tl.add_child(tiger_boss_hud)
 		mi24_boss_hud = Mi24BossHUDScript.new()
 		tl.add_child(mi24_boss_hud)
+		robot_boss_hud = RobotBossHUDScript.new()
+		tl.add_child(robot_boss_hud)
 	else:
 		add_child(enemy_counter_container)
 		enemy_counter_container.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -2113,6 +2128,10 @@ func setup_enemy_counter_ui() -> void:
 		add_child(mi24_boss_hud)
 		mi24_boss_hud.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		mi24_boss_hud.position = Vector2(24, 240)
+		robot_boss_hud = RobotBossHUDScript.new()
+		add_child(robot_boss_hud)
+		robot_boss_hud.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		robot_boss_hud.position = Vector2(24, 340)
 
 	# Flashing Boss Advance Warning ("Через N волн приедет Tiger I / прилетит МИ-24!") — strictly behind menus!
 	boss_warning_label = Label.new()
@@ -2137,10 +2156,14 @@ func get_tiger_boss_hud() -> Node:
 func get_mi24_boss_hud() -> Node:
 	return mi24_boss_hud
 
+func get_robot_boss_hud() -> Node:
+	return robot_boss_hud
+
 func show_boss_warning(waves_remaining: int, boss_name: String = "Tiger I") -> void:
 	if not boss_warning_label:
 		return
-	var verb: String = "прилетит" if "МИ-24" in boss_name.to_upper() else "приедет"
+	var upper_b: String = boss_name.to_upper()
+	var verb: String = "прилетит" if "МИ-24" in upper_b else ("прибудет" if "РОБОТ" in upper_b else "приедет")
 	if waves_remaining <= 0:
 		boss_warning_label.text = "⚠ В ЭТОЙ ВОЛНЕ %s %s! ⚠" % [verb.to_upper(), boss_name.to_upper()]
 	elif waves_remaining == 1:

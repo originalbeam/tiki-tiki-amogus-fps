@@ -1753,6 +1753,10 @@ func sync_thermal_proxies() -> void:
 		if is_instance_valid(mw) and not visited.has(mw.get_instance_id()):
 			visited[mw.get_instance_id()] = true
 			all_targets.append(mw)
+	for rw in get_tree().get_nodes_in_group("robot_wreck"):
+		if is_instance_valid(rw) and not visited.has(rw.get_instance_id()):
+			visited[rw.get_instance_id()] = true
+			all_targets.append(rw)
 
 	for ent in all_targets:
 		if not (ent is Node3D):
@@ -1763,6 +1767,8 @@ func sync_thermal_proxies() -> void:
 			_sync_vehicle_heat_parts(ent, false, ent)
 		elif ent.is_in_group("mi24_boss") or ent.is_in_group("mi24_wreck"):
 			_sync_mi24_heat_parts(ent)
+		elif ent.is_in_group("robot_impostor_boss") or ent.is_in_group("robot_wreck"):
+			_sync_robot_heat_parts(ent)
 		elif "prop_node" in ent:
 			# Shahed-136 Kamikaze Drone: blazing rear boxer engine/exhausts + mini green pilot silhouette; cold wings!
 			var d_alive: bool = not bool(ent.get("is_dead"))
@@ -1825,6 +1831,33 @@ func _sync_mi24_heat_parts(heli_node: Node) -> void:
 				heat_h = 0.76 if not is_down else 0.0
 			if heat_h > 0.0:
 				_set_mesh_thermal_proxy(cur as MeshInstance3D, heat_h, true)
+			else:
+				_set_mesh_thermal_proxy(cur as MeshInstance3D, 0.0, false)
+		for ch in cur.get_children():
+			stack.append(ch)
+
+func _sync_robot_heat_parts(robot_node: Node) -> void:
+	if not is_instance_valid(robot_node):
+		return
+	var is_down: bool = robot_node.is_in_group("robot_wreck") or (bool(robot_node.get("is_dead")) if ("is_dead" in robot_node) else false)
+	var stack: Array[Node] = [robot_node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if not is_instance_valid(cur):
+			continue
+		var cname: String = String(cur.name)
+		if cname == "ThermalHeatProxy":
+			continue
+		if cur is MeshInstance3D:
+			var heat_r: float = 0.0
+			if cname in ["BackpackCore", "ThrusterNozzleL", "ThrusterNozzleR", "ScannerEye"]:
+				heat_r = 1.00 if not is_down else 0.72
+			elif cname in ["BackpackMain", "KneeActuatorGlow", "BladeEdge"] or cname.begins_with("GunBarrel_"):
+				heat_r = 0.82 if not is_down else 0.48
+			elif cname in ["VisorGlass", "KneeJoint", "ThighPiston"]:
+				heat_r = 0.56 if not is_down else 0.0
+			if heat_r > 0.0:
+				_set_mesh_thermal_proxy(cur as MeshInstance3D, heat_r, true)
 			else:
 				_set_mesh_thermal_proxy(cur as MeshInstance3D, 0.0, false)
 		for ch in cur.get_children():
@@ -2820,6 +2853,25 @@ func fire_pellet(from_pos: Vector3) -> void:
 					if hit_sound_player:
 						hit_sound_player.stream = SoundEffects.create_hit_sound()
 						hit_sound_player.pitch_scale = randf_range(1.15, 1.3)
+						hit_sound_player.play()
+		elif collider and collider.is_in_group("robot_hitbox"):
+			var robot_owner = collider.get_meta("robot_owner") if collider.has_meta("robot_owner") else null
+			var zone_r: String = str(collider.get_meta("hit_zone")) if collider.has_meta("hit_zone") else ""
+			if is_instance_valid(robot_owner) and robot_owner.has_method("on_bullet_hit"):
+				var dist_r: float = from_pos.distance_to(hit_pos)
+				var dmg_r: float = current_weapon.damage
+				if current_weapon.has_falloff:
+					if dist_r >= current_weapon.falloff_max_dist:
+						dmg_r = current_weapon.damage * current_weapon.min_damage_mult
+					elif dist_r > current_weapon.falloff_min_dist:
+						var f_r: float = (dist_r - current_weapon.falloff_min_dist) / (current_weapon.falloff_max_dist - current_weapon.falloff_min_dist)
+						dmg_r = lerpf(current_weapon.damage, current_weapon.damage * current_weapon.min_damage_mult, f_r)
+				if robot_owner.on_bullet_hit(zone_r, dmg_r * ap_mult, ap_mult, hit_pos, result.normal):
+					hit_an_enemy = true
+					hit_enemy.emit()
+					if hit_sound_player:
+						hit_sound_player.stream = SoundEffects.create_hit_sound()
+						hit_sound_player.pitch_scale = randf_range(1.12, 1.28)
 						hit_sound_player.play()
 		elif collider and collider.is_in_group("black_van_hitbox"):
 			var van_owner = collider.get_meta("van_owner") if collider.has_meta("van_owner") else null
@@ -3885,6 +3937,16 @@ func perform_knife_hit_detection() -> void:
 					if is_instance_valid(t_owner) and t_owner.has_method("on_bullet_hit"):
 						var melee_dmg_t: float = melee_slot.damage if melee_slot else 70.0
 						if t_owner.on_bullet_hit(t_zone, melee_dmg_t, hit_pos, hit_norm):
+							play_sfx(SoundEffects.create_knife_hit_sound())
+							hit_enemy.emit()
+							spawn_impact(hit_pos, hit_norm, true)
+							return
+				elif col.is_in_group("robot_hitbox"):
+					var r_owner = col.get_meta("robot_owner") if col.has_meta("robot_owner") else null
+					var r_zone: String = str(col.get_meta("hit_zone")) if col.has_meta("hit_zone") else ""
+					if is_instance_valid(r_owner) and r_owner.has_method("on_bullet_hit"):
+						var melee_dmg_r: float = melee_slot.damage if melee_slot else 70.0
+						if r_owner.on_bullet_hit(r_zone, melee_dmg_r, 1.0, hit_pos, hit_norm):
 							play_sfx(SoundEffects.create_knife_hit_sound())
 							hit_enemy.emit()
 							spawn_impact(hit_pos, hit_norm, true)

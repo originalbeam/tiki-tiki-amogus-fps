@@ -25,6 +25,7 @@ const BlackMinivanScript = preload("res://scripts/enemies/black_minivan.gd")
 const TigerTankScript = preload("res://scripts/enemies/tiger_tank.gd")
 const Mi24BossScript = preload("res://scripts/enemies/mi24_boss.gd")
 const TacticalGadgetsScript = preload("res://scripts/weapons/tactical_gadgets.gd")
+const RobotImpostorBossScript = preload("res://scripts/enemies/robot_impostor_boss.gd")
 
 @onready var viewport: SubViewport = $SubViewport
 @onready var model_pivot: Node3D = $SubViewport/ModelPivot
@@ -259,6 +260,9 @@ func show_item(item_id: String, ammo_mode: String = "") -> void:
 			current_model_node = Mi24BossScript.create_preview_model()
 			current_model_node.scale = Vector3(0.24, 0.24, 0.24)
 			camera.position = Vector3(0, 0.45, 3.45)
+		"enemy_robot", "robot":
+			current_model_node = RobotImpostorBossScript.create_preview()
+			camera.position = Vector3(0, 0.25, 2.85)
 		"armor_vest":
 			current_model_node = PreviewItems.create_armor()
 			camera.position = Vector3(0, 0.0, 0.95)

@@ -9,6 +9,7 @@ var god_btn: Button = null
 var inf_ammo_btn: Button = null
 var boss_next_btn: Button = null
 var mi24_next_btn: Button = null
+var robot_next_btn: Button = null
 
 func setup(hud: Node) -> void:
 	hud_ref = hud
@@ -128,6 +129,19 @@ func setup(hud: Node) -> void:
 	mi24_now_btn.pressed.connect(_on_spawn_mi24_now)
 	mi24_row.add_child(mi24_now_btn)
 
+	# Row: Spawn Giant Robot-Impostor Boss (Next Wave | Instant Now)
+	var robot_row := HBoxContainer.new()
+	robot_row.add_theme_constant_override("separation", 6)
+	vbox.add_child(robot_row)
+	robot_next_btn = _make_btn("🤖 РОБОТ НА СЛЕД. ВОЛНЕ", Color(0.24, 0.10, 0.12), Color(0.94, 0.30, 0.30))
+	robot_next_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	robot_next_btn.pressed.connect(_on_spawn_robot_next_wave)
+	robot_row.add_child(robot_next_btn)
+
+	var robot_now_btn := _make_btn("🤖 СРАЗУ РОБОТ", Color(0.32, 0.10, 0.12), Color(1.0, 0.34, 0.28))
+	robot_now_btn.pressed.connect(_on_spawn_robot_now)
+	robot_row.add_child(robot_now_btn)
+
 	# Stage 2 New Enemy Classes Spawn Row
 	var sp_lbl := Label.new()
 	sp_lbl.text = "── СПАВН НОВЫХ ВРАГОВ И АРЕНЫ ──"
@@ -236,6 +250,14 @@ func refresh() -> void:
 			q_m = bool(sp2.force_mi24_next_wave) or (bool(sp2.mi24_queued_for_current_wave) and bool(sp2.is_warming_up))
 		mi24_next_btn.text = "🚁 Ми-24 на след. волне: %s" % ("ОК ✓" if q_m else "НАЖАТЬ")
 
+	if robot_next_btn:
+		var sp3 := get_tree().root.find_child("EnemySpawner", true, false)
+		var q_r: bool = false
+		if sp3 and ("force_robot_next_wave" in sp3):
+			q_r = bool(sp3.force_robot_next_wave) or (bool(sp3.robot_queued_for_current_wave) and bool(sp3.is_warming_up))
+		robot_next_btn.text = "🤖 Робот на след. волне: %s" % ("ОК ✓" if q_r else "НАЖАТЬ")
+		robot_next_btn.add_theme_stylebox_override("normal", _make_box(Color(0.32, 0.14, 0.12) if q_r else Color(0.24, 0.10, 0.12), Color(1.0, 0.56, 0.24) if q_r else Color(0.94, 0.30, 0.30), 1, 8))
+
 func _on_toggle_god() -> void:
 	var p = _get_player()
 	if p and "is_invincible" in p:
@@ -283,6 +305,19 @@ func _on_spawn_mi24_now() -> void:
 	var spawner := get_tree().root.find_child("EnemySpawner", true, false)
 	if spawner and spawner.has_method("spawn_mi24_now"):
 		spawner.spawn_mi24_now()
+
+func _on_spawn_robot_next_wave() -> void:
+	var spawner := get_tree().root.find_child("EnemySpawner", true, false)
+	if spawner and spawner.has_method("queue_robot_next_wave"):
+		spawner.queue_robot_next_wave()
+	refresh()
+
+func _on_spawn_robot_now() -> void:
+	var spawner := get_tree().root.find_child("EnemySpawner", true, false)
+	if spawner and spawner.has_method("spawn_robot_now"):
+		spawner.spawn_robot_now()
+	if hud_ref and hud_ref.has_method("close_cheat_menu"):
+		hud_ref.close_cheat_menu()
 
 func _on_spawn_special_enemy(pool_type: int) -> void:
 	var spawner := get_tree().root.find_child("EnemySpawner", true, false)
