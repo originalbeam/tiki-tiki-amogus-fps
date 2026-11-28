@@ -8,6 +8,7 @@ var current_difficulty: int = DIFF_NORMAL
 var last_wave: int = 1
 var current_score: int = 0
 var mouse_sensitivity: float = 0.0025
+var tactical_inventory_state: Dictionary = {} # Persists perks & [6]-[0] consumables across death/respawn within a run
 
 # Arena Map / Biome Selection & Paid Minivan Transfer
 const MAP_TRAVEL_COST: int = 250
@@ -83,12 +84,50 @@ var master_volume: float = 0.5
 var weapons_volume: float = 0.5
 var sfx_volume: float = 0.5
 
+# Bottom-Left FPS Counter Overlay (always visible across Menu & Gameplay)
+var fps_layer: CanvasLayer = null
+var fps_label: Label = null
+var _fps_update_accum: float = 0.0
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# Check if window is currently fullscreen
 	is_fullscreen = (DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN or DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
 	setup_audio_buses()
 	apply_audio_settings()
+	_setup_fps_counter()
+
+func _setup_fps_counter() -> void:
+	fps_layer = CanvasLayer.new()
+	fps_layer.name = "FPSCounterLayer"
+	fps_layer.layer = 100
+	add_child(fps_layer)
+
+	fps_label = Label.new()
+	fps_label.name = "FPSLabel"
+	fps_label.text = "FPS: --"
+	fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fps_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	fps_label.offset_left = 10.0
+	fps_label.offset_top = 4.0
+	fps_label.offset_right = 130.0
+	fps_label.offset_bottom = 22.0
+	fps_label.add_theme_font_size_override("font_size", 13)
+	fps_label.add_theme_color_override("font_color", Color(0.42, 0.94, 0.46))
+	fps_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.92))
+	fps_label.add_theme_constant_override("outline_size", 3)
+	fps_layer.add_child(fps_label)
+
+func _process(delta: float) -> void:
+	if not fps_label:
+		return
+	_fps_update_accum += delta
+	if _fps_update_accum >= 0.20:
+		_fps_update_accum = 0.0
+		var fps: int = int(Engine.get_frames_per_second())
+		fps_label.text = "FPS: %d" % fps
+		var col := Color(0.42, 0.94, 0.46) if fps >= 55 else (Color(0.98, 0.82, 0.28) if fps >= 30 else Color(0.98, 0.28, 0.22))
+		fps_label.add_theme_color_override("font_color", col)
 
 func setup_audio_buses() -> void:
 	for bus_name in ["Weapons", "SFX"]:

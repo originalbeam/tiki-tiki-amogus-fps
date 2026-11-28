@@ -992,16 +992,16 @@ func get_nearby_interact_prompt(player_pos: Vector3, mounted_dshk: Node3D = null
 		var heat_pct: int = int(round(float(mounted_dshk.get_meta("heat", 0.0)) * 100.0))
 		var ov: String = " [ПЕРЕГРЕВ!]" if bool(mounted_dshk.get_meta("overheated", false)) else ""
 		var hp_pct: int = int(round((float(mounted_dshk.get_meta("hp", 420.0)) / float(mounted_dshk.get_meta("max_hp", 420.0))) * 100.0))
-		return "🔫 ДШКМ 12.7мм  |  Нагрев: %d%%%s  |  Прочность: %d%%  |  [ЛКМ] Огонь   [E] Выйти" % [heat_pct, ov, hp_pct]
+		return "🔫 ДШКМ 12.7мм  |  Нагрев: %d%%%s  |  Прочность: %d%%  |  [ЛКМ] Огонь   [F] Выйти" % [heat_pct, ov, hp_pct]
 
 	for d in active_airdrops:
 		if bool(d["landed"]) and not bool(d["opened"]) and str(d["mode"]) == "loot" and is_instance_valid(d["node"]):
 			if (d["node"] as Node3D).global_position.distance_to(player_pos) <= 3.4:
-				return "📦 [E] ОТКРЫТЬ ЯЩИК AIRDROP"
+				return "📦 [F] ОТКРЫТЬ ЯЩИК AIRDROP"
 
 	for dshk in active_dshks:
 		if is_instance_valid(dshk) and dshk.global_position.distance_to(player_pos) <= 3.1:
-			return "🔫 [E] ВСТАТЬ ЗА СТАЦИОНАРНЫЙ ДШКМ (12.7мм)"
+			return "🔫 [F] ВСТАТЬ ЗА СТАЦИОНАРНЫЙ ДШКМ (12.7мм)"
 	return ""
 
 func try_interact(player: Node) -> bool:

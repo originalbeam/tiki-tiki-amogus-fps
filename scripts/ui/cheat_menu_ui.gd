@@ -163,6 +163,19 @@ func setup(hud: Node) -> void:
 	b_drop.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_drop.pressed.connect(_on_spawn_airdrop)
 	env_row.add_child(b_drop)
+
+	# Tactical Kit & Max Perks Row
+	var tac_row := HBoxContainer.new()
+	tac_row.add_theme_constant_override("separation", 4)
+	vbox.add_child(tac_row)
+	var b_kit := _make_btn("🎒 Выдать снаряж. + Grizzly", Color(0.12, 0.18, 0.14), Color(0.42, 0.82, 0.54))
+	b_kit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_kit.pressed.connect(_on_grant_tactical_kit)
+	tac_row.add_child(b_kit)
+
+	var b_perks := _make_btn("⭐ Макс. перки", Color(0.20, 0.16, 0.08), Color(0.96, 0.78, 0.32))
+	b_perks.pressed.connect(_on_max_all_perks)
+	tac_row.add_child(b_perks)
 	
 	# Row: +$10 | +$50 | +$100 | +$1000
 	var money_lbl := Label.new()
@@ -259,8 +272,6 @@ func _on_spawn_tiger_now() -> void:
 	var spawner := get_tree().root.find_child("EnemySpawner", true, false)
 	if spawner and spawner.has_method("spawn_tiger_now"):
 		spawner.spawn_tiger_now()
-	if hud_ref and hud_ref.has_method("close_cheat_menu"):
-		hud_ref.close_cheat_menu()
 
 func _on_spawn_mi24_next_wave() -> void:
 	var spawner := get_tree().root.find_child("EnemySpawner", true, false)
@@ -272,8 +283,6 @@ func _on_spawn_mi24_now() -> void:
 	var spawner := get_tree().root.find_child("EnemySpawner", true, false)
 	if spawner and spawner.has_method("spawn_mi24_now"):
 		spawner.spawn_mi24_now()
-	if hud_ref and hud_ref.has_method("close_cheat_menu"):
-		hud_ref.close_cheat_menu()
 
 func _on_spawn_special_enemy(pool_type: int) -> void:
 	var spawner := get_tree().root.find_child("EnemySpawner", true, false)
@@ -309,6 +318,32 @@ func _on_spawn_airdrop() -> void:
 	for mgr in get_tree().get_nodes_in_group("arena_interactables"):
 		if is_instance_valid(mgr) and mgr.has_method("spawn_parachute_drop"):
 			mgr.spawn_parachute_drop(pos, "loot")
+
+func _on_grant_tactical_kit() -> void:
+	var p = _get_player()
+	if not p or not p.has_method("buy_tactical_item"):
+		return
+	p.buy_tactical_item("grizzly", 1)
+	p.buy_tactical_item("frag_f1", 3)
+	p.buy_tactical_item("smoke_rdg2", 2)
+	p.buy_tactical_item("mine_mon50", 2)
+	p.buy_tactical_item("artillery_beacon", 1)
+	p.buy_tactical_item("bandage", 4)
+	p.buy_tactical_item("ai2", 2)
+	if hud_ref and hud_ref.has_method("show_arena_toast"):
+		hud_ref.show_arena_toast("🎒 ВЫДАН ПОЛНЫЙ ТАКТИЧЕСКИЙ КОМПЛЕКТ (GRIZZLY, Ф-1, ДЫМ, МОН-50, АРТМАЯК)!")
+
+func _on_max_all_perks() -> void:
+	var p = _get_player()
+	if not p or not ("tactical_inv" in p) or not p.tactical_inv:
+		return
+	p.tactical_inv.max_all_perks()
+	if p.has_method("apply_perk_stats"):
+		p.apply_perk_stats(true)
+	if p.has_method("sync_tactical_inventory_state"):
+		p.sync_tactical_inventory_state()
+	if hud_ref and hud_ref.has_method("show_arena_toast"):
+		hud_ref.show_arena_toast("⭐ ВСЕ 6 ПЕРКОВ ПРОКАЧАНЫ ДО МАКС. УРОВНЯ (УР. 3)!")
 
 func _get_player() -> Node:
 	if hud_ref:

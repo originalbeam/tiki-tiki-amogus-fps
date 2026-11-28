@@ -7,9 +7,17 @@ const MapTravelUIScript = preload("res://scripts/ui/map_travel_ui.gd")
 const TigerBossHUDScript = preload("res://scripts/ui/tiger_boss_hud.gd")
 const Mi24BossHUDScript = preload("res://scripts/ui/mi24_boss_hud.gd")
 const WeaponModDBScript = preload("res://scripts/weapons/weapon_mod_db.gd")
+const TacticalHUDWidgetsScript = preload("res://scripts/ui/tactical_hud_widgets.gd")
+const TacticalInvScript = preload("res://scripts/player/tactical_inventory.gd")
 
 var tiger_boss_hud: PanelContainer = null
 var mi24_boss_hud: PanelContainer = null
+var damage_dir_indicator: Control = null
+var tactical_compass: Control = null
+var consumable_progress_bar: PanelContainer = null
+var shop_tab_bar: HBoxContainer = null
+var shop_perks_container: Control = null
+var shop_active_tab: String = "gear" # "gear" or "perks"
 var boss_warning_label: Label = null
 var boss_warning_flash_t: float = 0.0
 
@@ -365,14 +373,98 @@ var shop_catalog = {
 		"stat2_max": 100.0,
 		"btn_text": "КУПИТЬ ВЕРСТАК ($280)"
 	},
-	"medkit": {
-		"title": "БОЛЬШАЯ ПОЛЕВАЯ АПТЕЧКА",
-		"price": 75,
-		"desc": "Войсковой реанимационный комплект с гемостатиками. Мгновенно восстанавливает +50 HP.",
-		"stat1_label": "Восстановление здоровья: +50 HP",
-		"stat1_val": 50.0,
+	"bandage": {
+		"title": "ПОЛЕВОЙ БИНТ (ПЕРЕНОСНОЙ)",
+		"price": 25,
+		"desc": "Стерильный перевязочный пакет в быстрый слот [6]–[0] (стак до 4 шт.). Прерываемая анимация 1.3 сек, восстанавливает +20 HP.",
+		"stat1_label": "Лечение: +20 HP (анимация 1.3 сек)",
+		"stat1_val": 20.0,
 		"stat1_max": 100.0,
-		"btn_text": "КУПИТЬ АПТЕЧКУ ($75)"
+		"stat2_label": "Стак в слоте [6]–[0]: до 4 шт.",
+		"stat2_val": 80.0,
+		"stat2_max": 100.0,
+		"btn_text": "КУПИТЬ БИНТ ($25)"
+	},
+	"ai2": {
+		"title": "АПТЕЧКА АИ-2 (ПЕРЕНОСНАЯ)",
+		"price": 70,
+		"desc": "Армейская индивидуальная аптечка в слот [6]–[0] (стак до 2 шт.). Прерываемая анимация 2.5 сек, восстанавливает +55 HP в бою.",
+		"stat1_label": "Лечение: +55 HP (анимация 2.5 сек)",
+		"stat1_val": 55.0,
+		"stat1_max": 100.0,
+		"stat2_label": "Стак в слоте [6]–[0]: до 2 шт.",
+		"stat2_val": 60.0,
+		"stat2_max": 100.0,
+		"btn_text": "КУПИТЬ АИ-2 ($70)"
+	},
+	"grizzly": {
+		"title": "АПТЕЧКА GRIZZLY (4 ИСПОЛЬЗОВАНИЯ)",
+		"price": 185,
+		"desc": "Тяжёлый травматологический набор Grizzly. Влезает строго 1 шт. в слот [6]–[0], хватает на 4 применения (+70 HP за 5.0 сек прерываемой анимации каждое)!",
+		"stat1_label": "Лечение: +70 HP × 4 исп. (всего 280 HP)",
+		"stat1_val": 100.0,
+		"stat1_max": 100.0,
+		"stat2_label": "Анимация: 5.0 сек | 1 шт. в слоте",
+		"stat2_val": 90.0,
+		"stat2_max": 100.0,
+		"btn_text": "КУПИТЬ GRIZZLY ($185)"
+	},
+	"frag_f1": {
+		"title": "ОСКОЛОЧНАЯ ГРАНАТА Ф-1",
+		"price": 45,
+		"desc": "Кладётся в слот [6]–[0] (до 3 шт.), берётся в руки [ЛКМ — дальний бросок, ПКМ — подкат]. Рикошетит от стен, взрыв через 3.0 сек (460 урона, пробивает щиты!).",
+		"stat1_label": "Урон взрыва: 460 ед. (Радиус 10.5 м)",
+		"stat1_val": 85.0,
+		"stat1_max": 100.0,
+		"stat2_label": "Стак в слоте [6]–[0]: до 3 шт.",
+		"stat2_val": 75.0,
+		"stat2_max": 100.0,
+		"btn_text": "КУПИТЬ ГРАНАТУ Ф-1 ($45)"
+	},
+	"smoke_rdg2": {
+		"title": "ДЫМОВАЯ ГРАНАТА РДГ-2",
+		"price": 35,
+		"desc": "Кладётся в слот [6]–[0] (до 3 шт.). Создаёт густую дымовую завесу на 14 сек — враги слепнут и не видят сквозь дым, а ты видишь их в тепловизор FLIR!",
+		"stat1_label": "Длительность дыма: 14 сек (Радиус 6.2 м)",
+		"stat1_val": 80.0,
+		"stat1_max": 100.0,
+		"stat2_label": "Прозрачно для тепловизора FLIR",
+		"stat2_val": 100.0,
+		"stat2_max": 100.0,
+		"btn_text": "КУПИТЬ ДЫМ РДГ-2 ($35)"
+	},
+	"mine_mon50": {
+		"title": "МИНА НАПРАВЛЕННОГО ДЕЙСТВИЯ МОН-50",
+		"price": 65,
+		"desc": "Кладётся в слот [6]–[0] (до 3 шт.). Берётся в руки и ставится на землю [ЛКМ]. Лазерный датчик подрывает любого врага, Клокера или Бусик (520 урона)!",
+		"stat1_label": "Урон подрыва: 520 ед. (Радиус 9.2 м)",
+		"stat1_val": 92.0,
+		"stat1_max": 100.0,
+		"stat2_label": "Стак в слоте [6]–[0]: до 3 шт.",
+		"stat2_val": 75.0,
+		"stat2_max": 100.0,
+		"btn_text": "КУПИТЬ МИНУ МОН-50 ($65)"
+	},
+	"artillery_beacon": {
+		"title": "ДЫМОВОЙ МАЯК АРТНАЛЁТА",
+		"price": 160,
+		"desc": "Кладётся в слот [6]–[0] (до 2 шт.). Бросаешь красную шашку [ЛКМ/ПКМ] -> через 3.5 сек накрывает область серией из 5 тяжёлых артразрывов с неба!",
+		"stat1_label": "Залп: 5 × 760 урона (Радиус 11.5 м)",
+		"stat1_val": 100.0,
+		"stat1_max": 100.0,
+		"stat2_label": "Задержка удара: 3.5 сек | до 2 шт.",
+		"stat2_val": 85.0,
+		"stat2_max": 100.0,
+		"btn_text": "КУПИТЬ АРТМАЯК ($160)"
+	},
+	"medkit": {
+		"title": "АПТЕЧКА АИ-2 (ПЕРЕНОСНАЯ)",
+		"price": 70,
+		"desc": "Переносная армейская аптечка (+55 HP за 2.5 сек анимации).",
+		"stat1_label": "Лечение: +55 HP",
+		"stat1_val": 55.0,
+		"stat1_max": 100.0,
+		"btn_text": "КУПИТЬ АИ-2 ($70)"
 	},
 	"weapon_slot_4": {
 		"title": "ДОПОЛНИТЕЛЬНЫЙ СЛОТ ОРУЖИЯ [4]",
@@ -680,12 +772,61 @@ var handbook_db = {
 		"stats": "• Бесплатное лечение в бою — берегите деньги, подбирая бинты с Синих и Зеленых врагов!\n\n📦 ПОЛЕВЫЕ ЗАМЕТКИ:\n«Стерильная марля высшего сорта с тонким ароматом спирта и целебного космического подорожника.»"
 	},
 	"medkit": {
-		"title": "БОЛЬШАЯ ПОЛЕВАЯ АПТЕЧКА",
+		"title": "АПТЕЧКА АИ-2 (ПЕРЕНОСНАЯ)",
 		"bars": [
-			{"name": "Лечение: +50 HP", "val": 50.0, "max": 100.0},
-			{"name": "Цена в магазине: $75", "val": 75.0, "max": 100.0}
+			{"name": "Лечение: +55 HP (2.5 сек)", "val": 55.0, "max": 100.0},
+			{"name": "Цена в магазине: $70 (до 2 шт.)", "val": 70.0, "max": 100.0}
 		],
-		"stats": "• Мгновенно восстанавливает +50 HP при покупке в минивэне-магазине.\n\n📦 ПОЛЕВЫЕ ЗАМЕТКИ:\n«Белый чемоданчик со стимуляторами и рулоном космической синей изоленты. На крышке нацарапано: \"Если оторвало руку — примотай обратно и беги на волну\".»"
+		"stats": "• Покупается в магазине и перетаскивается мышкой в любой слот [6]–[0] в Инвентаре [I]. Прерываемая анимация применения 2.5 сек — смена оружия отменяет без траты предмета!"
+	},
+	"ai2": {
+		"title": "АПТЕЧКА АИ-2 (ПЕРЕНОСНАЯ)",
+		"bars": [
+			{"name": "Лечение: +55 HP (2.5 сек)", "val": 55.0, "max": 100.0},
+			{"name": "Цена: $70 | Стак: 2 шт.", "val": 70.0, "max": 100.0}
+		],
+		"stats": "• Армейская оранжевая коробочка в быстрые слоты [6]–[0]. Прерываемая анимация 2.5 сек (ускоряется перком «Полевой медик»)."
+	},
+	"grizzly": {
+		"title": "АПТЕЧКА GRIZZLY (4 ИСПОЛЬЗОВАНИЯ)",
+		"bars": [
+			{"name": "Лечение: +70 HP × 4 исп.", "val": 100.0, "max": 100.0},
+			{"name": "Анимация: 5.0 сек (Прерываемая)", "val": 85.0, "max": 100.0},
+			{"name": "Цена: $185 | 1 шт. в слот", "val": 90.0, "max": 100.0}
+		],
+		"stats": "• Тяжёлая травматологическая сумка Grizzly. Влезает строго 1 шт. в слот [6]–[0], хватает на 4 полноценных лечения по +70 HP (всего 280 HP!).\n• Анимация длится 5.0 сек и прерывается при смене оружия/выстреле без траты заряда."
+	},
+	"frag_f1": {
+		"title": "ОСКОЛОЧНАЯ ГРАНАТА Ф-1",
+		"bars": [
+			{"name": "Урон: 460 ед. (Радиус 10.5 м)", "val": 88.0, "max": 100.0},
+			{"name": "Таймер: 3.0 сек | Цена: $45", "val": 70.0, "max": 100.0}
+		],
+		"stats": "• Берётся в руки через слот [6]–[0]: [ЛКМ] — дальний бросок, [ПКМ] — короткий подкат. Рикошетит от стен и пробивает Чёрных Щитовиков!"
+	},
+	"smoke_rdg2": {
+		"title": "ДЫМОВАЯ ГРАНАТА РДГ-2",
+		"bars": [
+			{"name": "Завеса: 14 сек (Радиус 6.2 м)", "val": 85.0, "max": 100.0},
+			{"name": "Цена: $35 | Стак: 3 шт.", "val": 75.0, "max": 100.0}
+		],
+		"stats": "• Создаёт плотное облако дыма, сквозь которое враги теряют видимость — но в тепловизоре FLIR все цели за дымом видны как на ладони!"
+	},
+	"mine_mon50": {
+		"title": "МИНА МОН-50 (КЛЕЙМОР)",
+		"bars": [
+			{"name": "Урон: 520 ед. (Лазер 4.6 м)", "val": 95.0, "max": 100.0},
+			{"name": "Цена: $65 | Стак: 3 шт.", "val": 75.0, "max": 100.0}
+		],
+		"stats": "• Берётся в руки через слот [6]–[0] и ставится на землю [ЛКМ]. Отличная ловушка против Клокеров, Жёлтых берсерков и Бусиков!"
+	},
+	"artillery_beacon": {
+		"title": "АРТМАЯК (ВЫЗОВ АРТНАЛЁТА)",
+		"bars": [
+			{"name": "Залп: 5 × 760 урона", "val": 100.0, "max": 100.0},
+			{"name": "Задержка: 3.5 сек | Цена: $160", "val": 90.0, "max": 100.0}
+		],
+		"stats": "• Бросаешь красную сигнальную шашку [ЛКМ/ПКМ] — через 3.5 сек накрывает сектор серией из 5 тяжёлых артиллерийских разрывов!"
 	},
 	"vodka": {
 		"title": "ВОДКА \"ЧЕКУНЕЦ 67\"",
@@ -772,6 +913,9 @@ func _ready() -> void:
 	if stamina_label:
 		stamina_label.modulate = Color(0.65, 0.75, 0.55)
 	build_respawn_overlay()
+	var tl_off := get_node_or_null("TopLeft") as Control
+	if tl_off:
+		tl_off.offset_top = 26.0
 	setup_enemy_counter_ui()
 	_setup_handbook_extra_buttons()
 	_setup_shop_extra_buttons()
@@ -836,9 +980,21 @@ func _setup_handbook_extra_buttons() -> void:
 
 	var btn_plate := hb_list.get_node_or_null("BtnHB_Plate")
 	if btn_plate:
-		var btn_wb: Button = make_hb_btn.call("BtnHB_Workbench", "Верстак модификации", "workbench")
-		hb_list.add_child(btn_wb)
-		hb_list.move_child(btn_wb, btn_plate.get_index() + 1)
+		var p_idx: int = btn_plate.get_index()
+		var extra_gear_hb := [
+			["BtnHB_Workbench", "Верстак модификации", "workbench"],
+			["BtnHB_AI2", "Аптечка АИ-2", "ai2"],
+			["BtnHB_Grizzly", "Аптечка Grizzly (4 исп.)", "grizzly"],
+			["BtnHB_FragF1", "Граната Ф-1", "frag_f1"],
+			["BtnHB_Smoke", "Дымовая РДГ-2", "smoke_rdg2"],
+			["BtnHB_MON50", "Мина МОН-50", "mine_mon50"],
+			["BtnHB_Arty", "Артмаяк (Удар)", "artillery_beacon"],
+		]
+		for gi in range(extra_gear_hb.size()):
+			var eg: Array = extra_gear_hb[gi]
+			var gb: Button = make_hb_btn.call(eg[0], eg[1], eg[2])
+			hb_list.add_child(gb)
+			hb_list.move_child(gb, p_idx + 1 + gi)
 
 func _setup_shop_extra_buttons() -> void:
 	var shop_list := get_node_or_null("ShopPanel/HBox/LeftCol/VBox/Scroll/List")
@@ -851,6 +1007,9 @@ func _setup_shop_extra_buttons() -> void:
 			ref_btn = ch
 		if ch is Button and ("РПГ" in ch.text or "RPG" in ch.text.to_upper()):
 			rpg_btn = ch
+		# Hide legacy instant-heal medkit button (replaced by portable Bandage / AI-2 / Grizzly!)
+		if ch is Button and ("Аптечк" in ch.text or "Medkit" in ch.name):
+			ch.visible = false
 	var btn_style: StyleBox = ref_btn.get_theme_stylebox("normal") if ref_btn else null
 
 	var make_shop_btn := func(bname: String, btext: String, item_id: String) -> Button:
@@ -878,13 +1037,192 @@ func _setup_shop_extra_buttons() -> void:
 		["BtnShop_Ammo50AE", "Патроны .50 AE ($36)", "ammo_50ae"],
 		["BtnShop_AmmoUGL", "Гранаты 40мм ГП ($45)", "ammo_ugl"],
 		["BtnShop_Slot4", "Слот оружия [4] ($600)", "weapon_slot_4"],
-		["BtnShop_Slot5", "Слот оружия [5] ($600)", "weapon_slot_5"]
+		["BtnShop_Slot5", "Слот оружия [5] ($600)", "weapon_slot_5"],
+		["BtnShop_Bandage", "🩹 Бинт ($25)", "bandage"],
+		["BtnShop_AI2", "💊 Аптечка АИ-2 ($70)", "ai2"],
+		["BtnShop_Grizzly", "🎒 Аптечка Grizzly ($185)", "grizzly"],
+		["BtnShop_FragF1", "💣 Граната Ф-1 ($45)", "frag_f1"],
+		["BtnShop_SmokeRDG2", "💨 Дым РДГ-2 ($35)", "smoke_rdg2"],
+		["BtnShop_MON50", "🔺 Мина МОН-50 ($65)", "mine_mon50"],
+		["BtnShop_Artillery", "📡 Артмаяк ($160)", "artillery_beacon"]
 	]
 	for i in range(new_items.size()):
 		var ni: Array = new_items[i]
 		var b: Button = make_shop_btn.call(ni[0], ni[1], ni[2])
 		shop_list.add_child(b)
 		shop_list.move_child(b, insert_idx + i)
+
+	_setup_shop_perks_tab()
+
+func _setup_shop_perks_tab() -> void:
+	if not shop_panel or shop_tab_bar != null:
+		return
+	# Top-center Shop Tab Switcher: [🛒 СНАРЯЖЕНИЕ] | [⭐ ПЕРКИ]
+	shop_tab_bar = HBoxContainer.new()
+	shop_tab_bar.name = "ShopTabBar"
+	shop_tab_bar.position = Vector2(26, 8)
+	shop_tab_bar.add_theme_constant_override("separation", 8)
+	shop_panel.add_child(shop_tab_bar)
+
+	var make_tab := func(txt: String, tid: String) -> Button:
+		var tb := Button.new()
+		tb.name = "TabBtn_" + tid
+		tb.text = txt
+		tb.custom_minimum_size = Vector2(158, 30)
+		tb.add_theme_font_size_override("font_size", 12)
+		tb.pressed.connect(func(): _switch_shop_tab(tid))
+		return tb
+
+	shop_tab_bar.add_child(make_tab.call("🛒 СНАРЯЖЕНИЕ", "gear"))
+	shop_tab_bar.add_child(make_tab.call("⭐ ПЕРКИ БОЙЦА", "perks"))
+
+	# Dedicated Perks Grid Panel overlaid inside ShopPanel when "perks" tab is active
+	shop_perks_container = PanelContainer.new()
+	shop_perks_container.name = "ShopPerksPanel"
+	shop_perks_container.visible = false
+	shop_perks_container.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shop_perks_container.offset_left = 22
+	shop_perks_container.offset_top = 48
+	shop_perks_container.offset_right = -22
+	shop_perks_container.offset_bottom = -20
+	var pst := StyleBoxFlat.new()
+	pst.bg_color = Color(0.055, 0.065, 0.08, 0.98)
+	pst.border_width_left = 1; pst.border_width_top = 1; pst.border_width_right = 1; pst.border_width_bottom = 1
+	pst.border_color = Color(0.76, 0.64, 0.38, 0.72)
+	pst.content_margin_left = 14; pst.content_margin_right = 14; pst.content_margin_top = 12; pst.content_margin_bottom = 12
+	shop_perks_container.add_theme_stylebox_override("panel", pst)
+	shop_panel.add_child(shop_perks_container)
+
+	var p_vbox := VBoxContainer.new()
+	p_vbox.name = "PerksVBox"
+	p_vbox.add_theme_constant_override("separation", 10)
+	shop_perks_container.add_child(p_vbox)
+
+	var phdr := HBoxContainer.new()
+	p_vbox.add_child(phdr)
+	var ptitle := Label.new()
+	ptitle.text = "⭐ ПРОКАЧКА ПЕРКОВ БОЙЦА (СОХРАНЯЮТСЯ НА ВЕСЬ ЗАБЕГ ДАЖЕ ПОСЛЕ СМЕРТИ)"
+	ptitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ptitle.add_theme_font_size_override("font_size", 14)
+	ptitle.add_theme_color_override("font_color", Color(0.96, 0.80, 0.38))
+	phdr.add_child(ptitle)
+
+	var pbal := Label.new()
+	pbal.name = "PerksBalanceLabel"
+	pbal.text = "БАЛАНС: $ 0"
+	pbal.add_theme_font_size_override("font_size", 15)
+	pbal.add_theme_color_override("font_color", Color(0.54, 0.88, 0.52))
+	phdr.add_child(pbal)
+
+	var pgrid := GridContainer.new()
+	pgrid.name = "PerksGrid"
+	pgrid.columns = 2
+	pgrid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pgrid.add_theme_constant_override("h_separation", 12)
+	pgrid.add_theme_constant_override("v_separation", 10)
+	p_vbox.add_child(pgrid)
+
+	_switch_shop_tab("gear")
+
+func _switch_shop_tab(tab_id: String) -> void:
+	shop_active_tab = tab_id
+	var hbox := shop_panel.get_node_or_null("HBox") if shop_panel else null
+	if hbox:
+		hbox.visible = (tab_id == "gear")
+	if shop_perks_container:
+		shop_perks_container.visible = (tab_id == "perks")
+	if shop_tab_bar:
+		for ch in shop_tab_bar.get_children():
+			if ch is Button:
+				var is_sel: bool = (ch.name == "TabBtn_" + tab_id)
+				var st := StyleBoxFlat.new()
+				st.bg_color = Color(0.18, 0.16, 0.10) if is_sel else Color(0.09, 0.10, 0.12)
+				st.border_width_left = 1; st.border_width_top = 1; st.border_width_right = 1; st.border_width_bottom = 2 if is_sel else 1
+				st.border_color = Color(0.96, 0.80, 0.36) if is_sel else Color(0.32, 0.35, 0.40)
+				ch.add_theme_stylebox_override("normal", st)
+	if tab_id == "perks":
+		_refresh_shop_perks_ui()
+
+func _refresh_shop_perks_ui() -> void:
+	if not shop_perks_container:
+		return
+	var player = get_parent()
+	if not player or not ("tactical_inv" in player) or not player.tactical_inv:
+		return
+	var tinv = player.tactical_inv
+	var cur_money: int = int(player.money) if ("money" in player) else 0
+	var pbal := shop_perks_container.find_child("PerksBalanceLabel", true, false) as Label
+	if pbal:
+		pbal.text = "БАЛАНС: $ %d" % cur_money
+	var pgrid := shop_perks_container.find_child("PerksGrid", true, false) as GridContainer
+	if not pgrid:
+		return
+	for c in pgrid.get_children():
+		c.queue_free()
+
+	for pid in TacticalInvScript.PERK_ORDER:
+		var pinfo: Dictionary = TacticalInvScript.PERKS_DB[pid]
+		var lv: int = tinv.get_perk_level(pid)
+		var next_price: int = tinv.get_perk_next_price(pid)
+
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var cst := StyleBoxFlat.new()
+		cst.bg_color = Color(0.08, 0.10, 0.12) if lv < 3 else Color(0.11, 0.13, 0.09)
+		cst.border_width_left = 2; cst.border_width_top = 1; cst.border_width_right = 1; cst.border_width_bottom = 1
+		cst.border_color = Color(0.96, 0.80, 0.36) if lv == 3 else (Color(0.56, 0.78, 0.48) if lv > 0 else Color(0.34, 0.38, 0.44))
+		cst.content_margin_left = 12; cst.content_margin_right = 12; cst.content_margin_top = 8; cst.content_margin_bottom = 8
+		card.add_theme_stylebox_override("panel", cst)
+		pgrid.add_child(card)
+
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 5)
+		card.add_child(vb)
+
+		var top := HBoxContainer.new()
+		vb.add_child(top)
+		var nl := Label.new()
+		nl.text = "%s %s" % [pinfo["icon"], pinfo["name"]]
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nl.add_theme_font_size_override("font_size", 14)
+		nl.add_theme_color_override("font_color", Color(0.95, 0.90, 0.74))
+		top.add_child(nl)
+
+		var lvl_lbl := Label.new()
+		lvl_lbl.text = "УР. %d / 3" % lv
+		lvl_lbl.add_theme_font_size_override("font_size", 12)
+		lvl_lbl.add_theme_color_override("font_color", Color(0.96, 0.82, 0.34) if lv > 0 else Color(0.55, 0.58, 0.62))
+		top.add_child(lvl_lbl)
+
+		var dl := Label.new()
+		dl.text = str(pinfo["desc"])
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		dl.add_theme_font_size_override("font_size", 11)
+		dl.add_theme_color_override("font_color", Color(0.76, 0.80, 0.84))
+		vb.add_child(dl)
+
+		var buy_b := Button.new()
+		buy_b.custom_minimum_size = Vector2(0, 32)
+		buy_b.add_theme_font_size_override("font_size", 12)
+		if lv >= 3:
+			buy_b.text = "✓ МАКСИМАЛЬНЫЙ УРОВЕНЬ"
+			buy_b.disabled = true
+		else:
+			var can_buy: bool = cur_money >= next_price
+			buy_b.text = "УЛУЧШИТЬ ДО УР. %d  ($%d)" % [lv + 1, next_price]
+			buy_b.disabled = not can_buy
+			var captured_pid: String = pid
+			var captured_price: int = next_price
+			buy_b.pressed.connect(func():
+				if player.spend_money(captured_price):
+					player.upgrade_perk(captured_pid)
+					play_buy_sfx()
+					_refresh_shop_perks_ui()
+					update_shop_ui()
+			)
+		vb.add_child(buy_b)
 
 func _setup_dynamic_panels() -> void:
 	inventory_ui = InventoryUIScript.new()
@@ -902,6 +1240,32 @@ func _setup_dynamic_panels() -> void:
 	map_travel_ui = MapTravelUIScript.new()
 	add_child(map_travel_ui)
 	map_travel_ui.setup(self)
+
+	# Stage 2 Tactical HUD Widgets: Damage Direction Arc, Top Compass & Consumable Progress Bar
+	var p_ref := get_parent() as Node3D
+	damage_dir_indicator = TacticalHUDWidgetsScript.DamageDirectionIndicator.new()
+	damage_dir_indicator.player_ref = p_ref
+	add_child(damage_dir_indicator)
+	move_child(damage_dir_indicator, 0)
+
+	tactical_compass = TacticalHUDWidgetsScript.TacticalCompassBar.new()
+	tactical_compass.player_ref = p_ref
+	add_child(tactical_compass)
+
+	consumable_progress_bar = TacticalHUDWidgetsScript.ConsumableProgressBar.new()
+	add_child(consumable_progress_bar)
+
+func show_damage_direction(world_pos: Vector3) -> void:
+	if damage_dir_indicator and damage_dir_indicator.has_method("add_hit_from"):
+		damage_dir_indicator.add_hit_from(world_pos)
+
+func update_consumable_progress(item_name: String, remaining: float, total: float) -> void:
+	if consumable_progress_bar and consumable_progress_bar.has_method("update_progress"):
+		consumable_progress_bar.update_progress(item_name, remaining, total)
+
+func hide_consumable_progress() -> void:
+	if consumable_progress_bar:
+		consumable_progress_bar.visible = false
 
 func _setup_inventory_hud_badge() -> void:
 	# EFT-style Inventory icon badge with [I] key indicator on the HUD
@@ -1084,9 +1448,10 @@ func _refresh_eft_quickbar() -> void:
 		return
 	var player = get_parent()
 	var wm = player.weapon_manager if (player and "weapon_manager" in player) else null
-	var v_cnt: int = player.vodka_count if (player and "vodka_count" in player) else 0
+	var tinv = player.tactical_inv if (player and "tactical_inv" in player) else null
 	var v_act: bool = player.is_vodka_active if (player and "is_vodka_active" in player) else false
 	var v_tm: float = player.vodka_timer if (player and "vodka_timer" in player) else 0.0
+	var act_g_idx: int = int(wm.active_gadget_slot_idx) if (wm and "active_gadget_slot_idx" in wm) else -1
 
 	for i in range(10):
 		var c: Dictionary = eft_quickbar_cells[i]
@@ -1096,7 +1461,7 @@ func _refresh_eft_quickbar() -> void:
 		if i < 5:
 			var unl: bool = wm != null and wm.is_weapon_slot_unlocked(i)
 			var w: Weapon = wm.weapon_slots[i] if (wm != null and i < wm.weapon_slots.size()) else null
-			var is_cur: bool = unl and wm != null and (i == wm.current_weapon_idx) and w != null
+			var is_cur: bool = unl and wm != null and (i == wm.current_weapon_idx) and w != null and act_g_idx < 0
 			if not unl:
 				sb.bg_color = Color(0.05, 0.05, 0.06, 0.58)
 				sb.border_color = Color(0.36, 0.22, 0.20, 0.55)
@@ -1118,24 +1483,40 @@ func _refresh_eft_quickbar() -> void:
 				lbl.text = w.name.to_upper() if w else "—"
 				lbl.add_theme_color_override("font_color", Color(0.82, 0.82, 0.80) if w else Color(0.40, 0.42, 0.46))
 				klbl.add_theme_color_override("font_color", Color(0.86, 0.76, 0.48))
-		elif i == 5:
-			if v_act:
-				sb.bg_color = Color(0.20, 0.18, 0.08, 0.94)
-				sb.border_color = Color(0.96, 0.84, 0.28, 1.0)
-				lbl.text = "%.1fc" % v_tm
-				lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.40))
-			else:
-				sb.bg_color = Color(0.07, 0.10, 0.13, 0.84)
-				sb.border_color = Color(0.44, 0.68, 0.88, 0.85) if v_cnt > 0 else Color(0.26, 0.32, 0.38, 0.65)
-				lbl.text = "ВОДКА %d" % v_cnt if v_cnt > 0 else "ПРЕДМ."
-				lbl.add_theme_color_override("font_color", Color(0.84, 0.94, 1.0) if v_cnt > 0 else Color(0.45, 0.50, 0.56))
-			klbl.add_theme_color_override("font_color", Color(0.56, 0.84, 1.0))
 		else:
-			sb.bg_color = Color(0.04, 0.045, 0.055, 0.50)
-			sb.border_color = Color(0.20, 0.22, 0.25, 0.48)
-			lbl.text = "СКОРО"
-			lbl.add_theme_color_override("font_color", Color(0.32, 0.34, 0.38))
-			klbl.add_theme_color_override("font_color", Color(0.38, 0.40, 0.44))
+			var g_idx: int = i - 5
+			var entry = tinv.get_slot_entry(g_idx) if tinv else null
+			var is_held: bool = (act_g_idx == g_idx)
+			if entry is Dictionary:
+				var iid: String = str(entry["id"])
+				var info: Dictionary = TacticalInvScript.get_item_info(iid)
+				var acc: Color = info.get("accent", Color(0.56, 0.84, 0.98))
+				var u_max: int = int(info.get("uses_per_item", 1))
+				if iid == "vodka" and v_act:
+					sb.bg_color = Color(0.20, 0.18, 0.08, 0.94)
+					sb.border_color = Color(0.96, 0.84, 0.28, 1.0)
+					sb.border_width_left = 2; sb.border_width_top = 2; sb.border_width_right = 2; sb.border_width_bottom = 2
+					lbl.text = "%.1fc" % v_tm
+					lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.40))
+				else:
+					sb.bg_color = Color(0.16, 0.17, 0.12, 0.94) if is_held else Color(0.07, 0.10, 0.13, 0.86)
+					sb.border_color = Color(0.98, 0.84, 0.36, 1.0) if is_held else acc
+					var bw: int = 2 if is_held else 1
+					sb.border_width_left = bw; sb.border_width_top = bw; sb.border_width_right = bw; sb.border_width_bottom = bw
+					var short_n: String = str(info.get("short", iid.to_upper()))
+					if u_max > 1:
+						lbl.text = "%s %d/%d" % [short_n.substr(0, 4), int(entry.get("uses", u_max)), u_max]
+					else:
+						lbl.text = "%s %d" % [short_n.substr(0, 4), int(entry["count"])]
+					lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.84) if is_held else Color(0.88, 0.94, 0.98))
+				klbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.40) if is_held else acc)
+			else:
+				sb.bg_color = Color(0.05, 0.06, 0.075, 0.65)
+				sb.border_color = Color(0.24, 0.28, 0.32, 0.58)
+				sb.border_width_left = 1; sb.border_width_top = 1; sb.border_width_right = 1; sb.border_width_bottom = 1
+				lbl.text = "—"
+				lbl.add_theme_color_override("font_color", Color(0.36, 0.40, 0.44))
+				klbl.add_theme_color_override("font_color", Color(0.46, 0.56, 0.66))
 
 func _setup_tactical_status_hud() -> void:
 	# Clean floating outlined text only (no box/window container!)
@@ -2126,9 +2507,6 @@ func _on_shop_buy_pressed() -> void:
 		"workbench":
 			if player.has_workbench:
 				return
-		"vodka":
-			if player.vodka_count >= 3:
-				return
 		"heavy_armor":
 			if player.has_heavy_armor and player.armor >= 150.0:
 				return
@@ -2175,10 +2553,10 @@ func _on_shop_buy_pressed() -> void:
 				"workbench":
 					if player.has_method("buy_workbench"):
 						player.buy_workbench()
-				"medkit":
-					player.add_health(50.0)
-				"vodka":
-					player.add_vodka()
+				"medkit", "ai2":
+					player.buy_tactical_item("ai2", 1)
+				"bandage", "grizzly", "vodka", "frag_f1", "smoke_rdg2", "mine_mon50", "artillery_beacon":
+					player.buy_tactical_item(current_shop_item_id, 1)
 				"heavy_armor":
 					player.buy_heavy_armor()
 				"armor_plate":
@@ -2203,7 +2581,10 @@ func open_shop() -> void:
 	if shop_panel:
 		shop_panel.visible = true
 	_refresh_shop_list_button_labels()
-	select_shop_item(current_shop_item_id)
+	if shop_active_tab == "perks":
+		_refresh_shop_perks_ui()
+	else:
+		select_shop_item(current_shop_item_id)
 	update_shop_ui()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if shop_zone_prompt_label:
@@ -2286,9 +2667,6 @@ func update_shop_ui() -> void:
 		elif current_shop_item_id == "workbench" and has_wb:
 			can_afford = false
 			reason = "УЖЕ УСТАНОВЛЕН"
-		elif current_shop_item_id == "vodka" and v_count >= 3:
-			can_afford = false
-			reason = "Слот [6] полон (3/3)"
 		elif current_shop_item_id == "heavy_armor" and has_ha and arm >= 150.0:
 			can_afford = false
 			reason = "Броня на максимуме (150)"
@@ -2549,13 +2927,30 @@ func flash_damage() -> void:
 	damage_tween.tween_property(damage_overlay, "modulate:a", 0.0, 0.35)
 
 func show_hitmarker() -> void:
+	show_hitmarker_styled("normal")
+
+func show_hitmarker_styled(style: String) -> void:
+	if not hitmarker:
+		return
 	if hitmarker_tween:
 		hitmarker_tween.kill()
-	hitmarker.modulate.a = 1.0
-	hitmarker.scale = Vector2(1.2, 1.2)
+	var col := Color(1.0, 1.0, 1.0, 1.0)
+	var sc := Vector2(1.2, 1.2)
+	match style:
+		"headshot":
+			col = Color(1.0, 0.24, 0.16, 1.0)
+			sc = Vector2(1.55, 1.55)
+		"kill":
+			col = Color(1.0, 0.36, 0.22, 1.0)
+			sc = Vector2(1.38, 1.38)
+		"ricochet":
+			col = Color(0.42, 0.78, 1.0, 1.0)
+			sc = Vector2(1.15, 1.15)
+	hitmarker.modulate = col
+	hitmarker.scale = sc
 	hitmarker_tween = create_tween()
-	hitmarker_tween.tween_property(hitmarker, "scale", Vector2.ONE, 0.05)
-	hitmarker_tween.tween_property(hitmarker, "modulate:a", 0.0, 0.15)
+	hitmarker_tween.tween_property(hitmarker, "scale", Vector2.ONE, 0.06)
+	hitmarker_tween.tween_property(hitmarker, "modulate:a", 0.0, 0.18)
 
 func _on_player_died() -> void:
 	if is_game_over:

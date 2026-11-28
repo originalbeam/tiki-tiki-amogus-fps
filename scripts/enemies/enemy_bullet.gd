@@ -72,7 +72,7 @@ func _on_body_entered(body: Node3D) -> void:
 		return
 	if body.is_in_group("player"):
 		if body.has_method("take_damage"):
-			body.take_damage(damage)
+			body.take_damage(damage, global_position - direction * 8.0, false)
 		queue_free()
 	elif not body.is_in_group("enemy"):
 		if body.is_in_group("shop_building") and body.has_method("take_damage"):
