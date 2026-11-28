@@ -158,7 +158,7 @@ func _physics_process(delta: float) -> void:
 
 	var enemies := get_tree().get_nodes_in_group("enemy")
 	for e in enemies:
-		if not is_instance_valid(e) or not (e is Node3D) or e.is_in_group("tiger_boss") or e.is_in_group("black_minivan"):
+		if not is_instance_valid(e) or not (e is Node3D) or e.is_in_group("tiger_boss") or e.is_in_group("black_minivan") or e.is_in_group("robot_impostor_boss"):
 			continue
 		var ep: Vector3 = (e as Node3D).global_position
 		var ca := ep + Vector3(0, 0.85, 0)
@@ -207,6 +207,12 @@ func _ricochet_bounce(hit_pos: Vector3, hit_normal: Vector3, direct_collider: Ob
 			var zone_t: String = str(direct_collider.get_meta("hit_zone")) if direct_collider.has_meta("hit_zone") else ""
 			if is_instance_valid(t_own) and t_own.has_method("on_bullet_hit"):
 				if t_own.on_bullet_hit(zone_t, 45.0, hit_pos, hit_normal):
+					hit_enemy_flag = true
+		elif direct_collider.is_in_group("robot_hitbox"):
+			var r_own = direct_collider.get_meta("robot_owner") if direct_collider.has_meta("robot_owner") else null
+			var zone_r: String = str(direct_collider.get_meta("hit_zone")) if direct_collider.has_meta("hit_zone") else ""
+			if is_instance_valid(r_own) and r_own.has_method("on_bullet_hit"):
+				if r_own.on_bullet_hit(zone_r, 55.0, 1.0, hit_pos, hit_normal):
 					hit_enemy_flag = true
 
 	if hit_enemy_flag and is_instance_valid(weapon_manager):
@@ -264,6 +270,10 @@ func detonate(hit_pos: Vector3, hit_normal: Vector3, direct_collider: Object = n
 			continue
 		if e.is_in_group("mi24_boss") and e.has_method("on_rpg_hit"):
 			if e.on_rpg_hit(hit_pos, hit_normal, direct_collider, max_damage * 0.65, blast_radius, "standard"):
+				hit_any = true
+			continue
+		if e.is_in_group("robot_impostor_boss") and e.has_method("on_rpg_hit"):
+			if e.on_rpg_hit(hit_pos, hit_normal, direct_collider, max_damage * 0.65, blast_radius, "ugl"):
 				hit_any = true
 			continue
 		if e.is_in_group("black_minivan") and e.has_method("on_bullet_hit"):

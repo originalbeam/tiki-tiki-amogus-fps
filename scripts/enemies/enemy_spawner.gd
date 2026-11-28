@@ -2,9 +2,11 @@ extends Node3D
 
 const TigerTankScript = preload("res://scripts/enemies/tiger_tank.gd")
 const Mi24BossScript = preload("res://scripts/enemies/mi24_boss.gd")
+const RobotImpostorBossScript = preload("res://scripts/enemies/robot_impostor_boss.gd")
 const BlackMinivanScript = preload("res://scripts/enemies/black_minivan.gd")
 const BOSS_WAVE: int = 5
 const MI24_BOSS_WAVE: int = 10
+const ROBOT_BOSS_WAVE: int = 15
 
 @export var enemy_scene: PackedScene = preload("res://scenes/enemy.tscn")
 @export var drone_scene: PackedScene = preload("res://scenes/drone_enemy.tscn")
@@ -24,6 +26,8 @@ var force_boss_next_wave: bool = false
 var tiger_queued_for_current_wave: bool = false
 var force_mi24_next_wave: bool = false
 var mi24_queued_for_current_wave: bool = false
+var force_robot_next_wave: bool = false
+var robot_queued_for_current_wave: bool = false
 
 var player: CharacterBody3D = null
 var active_beacons: Array[Node3D] = []
@@ -128,11 +132,11 @@ func prepare_wave(wave_num: int) -> void:
 	if player and player.get_node_or_null("HUD"):
 		player.get_node("HUD").set_wave(current_wave)
 		
-	# Determine Boss Waves first: Tiger I (Wave 5, 15, 25...) & Mi-24 «Крокодил» (Wave 10, 20, 30...)
+	# Determine Boss Waves first: Tiger I (Wave 5, 20...), Mi-24 «Крокодил» (Wave 10, 25...) & Giant Robot-Impostor (Wave 15, 30...)
 	if force_boss_next_wave:
 		tiger_queued_for_current_wave = true
 		force_boss_next_wave = false
-	elif current_wave >= BOSS_WAVE and (current_wave % 10 == 5):
+	elif current_wave >= BOSS_WAVE and (current_wave % 15 == 5):
 		tiger_queued_for_current_wave = true
 	else:
 		tiger_queued_for_current_wave = false
@@ -140,12 +144,20 @@ func prepare_wave(wave_num: int) -> void:
 	if force_mi24_next_wave:
 		mi24_queued_for_current_wave = true
 		force_mi24_next_wave = false
-	elif current_wave >= MI24_BOSS_WAVE and (current_wave % 10 == 0):
+	elif current_wave >= MI24_BOSS_WAVE and (current_wave % 15 == 10):
 		mi24_queued_for_current_wave = true
 	else:
 		mi24_queued_for_current_wave = false
 
-	var is_boss_wave: bool = tiger_queued_for_current_wave or mi24_queued_for_current_wave
+	if force_robot_next_wave:
+		robot_queued_for_current_wave = true
+		force_robot_next_wave = false
+	elif current_wave >= ROBOT_BOSS_WAVE and (current_wave % 15 == 0):
+		robot_queued_for_current_wave = true
+	else:
+		robot_queued_for_current_wave = false
+
+	var is_boss_wave: bool = tiger_queued_for_current_wave or mi24_queued_for_current_wave or robot_queued_for_current_wave
 
 	# Sync smooth Day/Night & Weather environment BEFORE building enemy pool (never night on boss waves; waves 1-4 clear!)
 	var env_tag: String = ""
@@ -264,6 +276,7 @@ func prepare_wave(wave_num: int) -> void:
 	var intel_parts: Array[String] = []
 	if tiger_queued_for_current_wave: intel_parts.append("🪖 1 БОСС TIGER I")
 	if mi24_queued_for_current_wave: intel_parts.append("🚁 1 БОСС МИ-24 «КРОКОДИЛ»")
+	if robot_queued_for_current_wave: intel_parts.append("🤖 1 БОСС РОБОТ-ИМПОСТОР")
 	if van_count > 0:
 		var van_word: String = "Бусик" if van_count == 1 else ("Бусика" if van_count <= 4 else "Бусиков")
 		intel_parts.append("🚐 %d %s" % [van_count, van_word])
@@ -276,7 +289,7 @@ func prepare_wave(wave_num: int) -> void:
 	if saboteur_count > 0: intel_parts.append("🥷 %d Диверс." % saboteur_count)
 	if cloaker_count > 0: intel_parts.append("⚡ %d Клокер" % cloaker_count)
 	if drone_count > 0: intel_parts.append("✈️ %d Шахедов" % drone_count)
-	var intel_total: int = total_count + (1 if tiger_queued_for_current_wave else 0) + (1 if mi24_queued_for_current_wave else 0)
+	var intel_total: int = total_count + (1 if tiger_queued_for_current_wave else 0) + (1 if mi24_queued_for_current_wave else 0) + (1 if robot_queued_for_current_wave else 0)
 	wave_intel_text = ", ".join(intel_parts) + " (Всего: %d)" % intel_total
 	if env_tag != "":
 		wave_intel_text = env_tag + "\n" + wave_intel_text
@@ -417,6 +430,9 @@ func start_wave() -> void:
 	if mi24_queued_for_current_wave:
 		mi24_queued_for_current_wave = false
 		_spawn_mi24_boss()
+	if robot_queued_for_current_wave:
+		robot_queued_for_current_wave = false
+		_spawn_robot_boss()
 	_refresh_boss_warning_hud()
 	update_enemy_count_hud()
 
@@ -436,11 +452,22 @@ func queue_mi24_next_wave() -> void:
 		force_mi24_next_wave = true
 	_refresh_boss_warning_hud()
 
+func queue_robot_next_wave() -> void:
+	if is_warming_up:
+		robot_queued_for_current_wave = true
+		force_robot_next_wave = false
+	else:
+		force_robot_next_wave = true
+	_refresh_boss_warning_hud()
+
 func spawn_tiger_now() -> Node3D:
 	return _spawn_tiger_boss()
 
 func spawn_mi24_now() -> Node3D:
 	return _spawn_mi24_boss()
+
+func spawn_robot_now() -> Node3D:
+	return _spawn_robot_boss()
 
 func register_extra_enemy(e: Node) -> void:
 	if is_instance_valid(e):
@@ -488,25 +515,36 @@ func _refresh_boss_warning_hud() -> void:
 	if not is_warming_up or is_wave_active:
 		hud.hide_boss_warning()
 		return
-	if mi24_queued_for_current_wave:
+	if robot_queued_for_current_wave:
+		hud.show_boss_warning(0, "РОБОТ-ИМПОСТОР")
+	elif mi24_queued_for_current_wave:
 		hud.show_boss_warning(0, "МИ-24 «КРОКОДИЛ»")
 	elif tiger_queued_for_current_wave:
 		hud.show_boss_warning(0, "TIGER I")
+	elif force_robot_next_wave:
+		hud.show_boss_warning(1, "РОБОТ-ИМПОСТОР")
 	elif force_mi24_next_wave:
 		hud.show_boss_warning(1, "МИ-24 «КРОКОДИЛ»")
 	elif force_boss_next_wave:
 		hud.show_boss_warning(1, "TIGER I")
 	else:
-		# Check upcoming scheduled Boss Waves (5/15/25 = Tiger I, 10/20/30 = Mi-24)
-		var next_tiger: int = ((current_wave / 10) * 10) + 5
+		# Check upcoming scheduled Boss Waves (5/20 = Tiger I, 10/25 = Mi-24, 15/30 = Robot-Impostor)
+		var cycle_base: int = (current_wave / 15) * 15
+		var next_tiger: int = cycle_base + 5
 		if next_tiger < current_wave:
-			next_tiger += 10
-		var next_mi24: int = ((current_wave / 10) + 1) * 10
-		if current_wave % 10 == 0:
-			next_mi24 = current_wave
+			next_tiger += 15
+		var next_mi24: int = cycle_base + 10
+		if next_mi24 < current_wave:
+			next_mi24 += 15
+		var next_robot: int = cycle_base + 15
+		if current_wave >= ROBOT_BOSS_WAVE and current_wave % 15 == 0:
+			next_robot = current_wave
 		var d_tiger: int = next_tiger - current_wave
 		var d_mi24: int = next_mi24 - current_wave
-		if d_mi24 >= 0 and d_mi24 <= 2 and d_mi24 <= d_tiger:
+		var d_robot: int = next_robot - current_wave
+		if d_robot >= 0 and d_robot <= 2 and d_robot <= d_tiger and d_robot <= d_mi24:
+			hud.show_boss_warning(d_robot, "РОБОТ-ИМПОСТОР")
+		elif d_mi24 >= 0 and d_mi24 <= 2 and d_mi24 <= d_tiger:
 			hud.show_boss_warning(d_mi24, "МИ-24 «КРОКОДИЛ»")
 		elif d_tiger >= 0 and d_tiger <= 2:
 			hud.show_boss_warning(d_tiger, "TIGER I")
@@ -573,6 +611,30 @@ func _spawn_mi24_boss() -> Node3D:
 		if hud.has_method("show_arena_toast"):
 			hud.show_arena_toast("🚁 ВОЗДУШНАЯ ТРЕВОГА: ПРИБЫЛ МИ-24 «КРОКОДИЛ»!")
 	return mi24
+
+func _spawn_robot_boss() -> Node3D:
+	var robot: Node3D = RobotImpostorBossScript.new()
+	robot.name = "RobotImpostor_Boss"
+	var spawn_pos: Vector3 = _find_safe_tiger_spawn_pos()
+	get_parent().add_child(robot)
+	robot.global_position = spawn_pos
+	if is_instance_valid(player):
+		var to_p := player.global_position - spawn_pos
+		to_p.y = 0.0
+		if to_p.length() > 0.1:
+			robot.rotation.y = atan2(-to_p.x, -to_p.z)
+	robot.died.connect(_on_enemy_died)
+	enemies_alive += 1
+	update_enemy_count_hud()
+	if player and player.get_node_or_null("HUD"):
+		var hud = player.get_node("HUD")
+		if hud.has_method("get_robot_boss_hud"):
+			var rhud = hud.get_robot_boss_hud()
+			if rhud and rhud.has_method("show_boss"):
+				rhud.show_boss()
+		if hud.has_method("show_arena_toast"):
+			hud.show_arena_toast("🤖 ТРЕВОГА: НА АРЕНУ ВЫШЕЛ ГИГАНТСКИЙ РОБОТ-ИМПОСТОР!")
+	return robot
 
 func spawn_next_enemy() -> void:
 	if not enemy_scene:
@@ -706,12 +768,19 @@ func restart_current_wave(_dummy: bool = false) -> void:
 	for w in get_tree().get_nodes_in_group("black_minivan_wreck"):
 		if is_instance_valid(w):
 			w.queue_free()
+	for rw in get_tree().get_nodes_in_group("robot_wreck"):
+		if is_instance_valid(rw):
+			rw.queue_free()
 	if player and player.get_node_or_null("HUD"):
 		var hud = player.get_node("HUD")
 		if hud.has_method("get_mi24_boss_hud"):
 			var mhud = hud.get_mi24_boss_hud()
 			if mhud and mhud.has_method("hide_boss"):
 				mhud.hide_boss()
+		if hud.has_method("get_robot_boss_hud"):
+			var rhud = hud.get_robot_boss_hud()
+			if rhud and rhud.has_method("hide_boss"):
+				rhud.hide_boss()
 			
 	dismiss_holographic_beacons()
 	enemies_alive = 0
