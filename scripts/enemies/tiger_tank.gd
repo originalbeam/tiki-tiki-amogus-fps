@@ -863,8 +863,10 @@ func _launch_permanent_debris(node: Node3D, impulse: Vector3, spin: Vector3, res
 	var par := node.get_parent()
 	if par:
 		par.remove_child(node)
-	get_tree().root.add_child(node)
+	var target_parent: Node = get_parent() if is_instance_valid(get_parent()) else (get_tree().current_scene if get_tree().current_scene else get_tree().root)
+	target_parent.add_child(node)
 	node.global_transform = world_xf
+	node.add_to_group("tiger_wreck")
 	flying_debris.append({
 		"node": node,
 		"vel": impulse,

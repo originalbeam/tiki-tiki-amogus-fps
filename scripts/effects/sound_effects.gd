@@ -442,6 +442,11 @@ static func create_heli_rotor_sound() -> AudioStream:
 	_sound_cache["proc_mi24_rotor"] = wav
 	return wav
 
+static func create_headshot_crunch_sound() -> AudioStream:
+	if _sound_cache.has("proc_headshot"):
+		return _sound_cache["proc_headshot"]
+	var sr: int = 22050
+	var dur: float = 0.16
 static func create_robot_stomp_sound() -> AudioStream:
 	# Deep heavy mech hydraulic footstep thud + metallic clank!
 	if _sound_cache.has("proc_robot_stomp"):
@@ -452,6 +457,54 @@ static func create_robot_stomp_sound() -> AudioStream:
 	var buf := PackedFloat32Array()
 	buf.resize(n)
 	var rng := RandomNumberGenerator.new()
+	rng.seed = 9191
+	for i in range(n):
+		var t: float = float(i) / float(sr)
+		var ping: float = sin(TAU * lerpf(1680.0, 920.0, t / dur) * t) * exp(-t * 28.0) * 0.55
+		var crunch: float = rng.randf_range(-1.0, 1.0) * exp(-t * 42.0) * 0.65
+		buf[i] = clampf(ping + crunch, -1.0, 1.0)
+	var wav := _make_wav_16bit(buf, sr, false)
+	_sound_cache["proc_headshot"] = wav
+	return wav
+
+static func create_helmet_ping_sound() -> AudioStream:
+	if _sound_cache.has("proc_helmet_ping"):
+		return _sound_cache["proc_helmet_ping"]
+	var sr: int = 22050
+	var dur: float = 0.28
+	var n: int = int(sr * dur)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(sr)
+		var ring: float = (sin(TAU * 2420.0 * t) * 0.55 + sin(TAU * 3710.0 * t) * 0.35 + sin(TAU * 1180.0 * t) * 0.25) * exp(-t * 14.0)
+		buf[i] = clampf(ring, -1.0, 1.0)
+	var wav := _make_wav_16bit(buf, sr, false)
+	_sound_cache["proc_helmet_ping"] = wav
+	return wav
+
+static func create_pin_pull_sound() -> AudioStream:
+	if _sound_cache.has("proc_pin_pull"):
+		return _sound_cache["proc_pin_pull"]
+	var sr: int = 22050
+	var dur: float = 0.18
+	var n: int = int(sr * dur)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(sr)
+		var click: float = sin(TAU * 3100.0 * t) * exp(-absf(t - 0.04) * 90.0) * 0.60
+		var ping: float = sin(TAU * 4200.0 * t) * exp(-maxf(0.0, t - 0.08) * 32.0) * (0.45 if t >= 0.08 else 0.0)
+		buf[i] = clampf(click + ping, -1.0, 1.0)
+	var wav := _make_wav_16bit(buf, sr, false)
+	_sound_cache["proc_pin_pull"] = wav
+	return wav
+
+static func create_smoke_hiss_sound() -> AudioStream:
+	if _sound_cache.has("proc_smoke_hiss"):
+		return _sound_cache["proc_smoke_hiss"]
+	var sr: int = 22050
+	var dur: float = 1.4
 	rng.seed = 67001
 	for i in range(n):
 		var t: float = float(i) / float(sr)
@@ -500,6 +553,40 @@ static func create_robot_jet_dash_sound() -> AudioStream:
 	var buf := PackedFloat32Array()
 	buf.resize(n)
 	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	for i in range(n):
+		var t: float = float(i) / float(sr)
+		var env: float = minf(1.0, t * 8.0) * (1.0 - t / dur)
+		buf[i] = clampf(rng.randf_range(-1.0, 1.0) * env * 0.42, -1.0, 1.0)
+	var wav := _make_wav_16bit(buf, sr, false)
+	_sound_cache["proc_smoke_hiss"] = wav
+	return wav
+
+static func create_artillery_whistle_sound() -> AudioStream:
+	if _sound_cache.has("proc_arty_whistle"):
+		return _sound_cache["proc_arty_whistle"]
+	var sr: int = 22050
+	var dur: float = 1.05
+	var n: int = int(sr * dur)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var phase: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(sr)
+		var u: float = t / dur
+		var freq: float = lerpf(1550.0, 420.0, pow(u, 1.4))
+		phase += TAU * freq / float(sr)
+		var env: float = sin(u * PI)
+		buf[i] = clampf(sin(phase) * env * 0.55, -1.0, 1.0)
+	var wav := _make_wav_16bit(buf, sr, false)
+	_sound_cache["proc_arty_whistle"] = wav
+	return wav
+
+static func create_med_zip_sound() -> AudioStream:
+	if _sound_cache.has("proc_med_zip"):
+		return _sound_cache["proc_med_zip"]
+	var sr: int = 22050
+	var dur: float = 0.26
 	rng.seed = 67003
 	var prev: float = 0.0
 	for i in range(n):
@@ -547,6 +634,13 @@ static func create_robot_leg_break_sound() -> AudioStream:
 	var buf := PackedFloat32Array()
 	buf.resize(n)
 	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	for i in range(n):
+		var t: float = float(i) / float(sr)
+		var teeth: float = 0.5 + 0.5 * sin(TAU * 65.0 * t)
+		buf[i] = clampf(rng.randf_range(-0.6, 0.6) * teeth * sin((t / dur) * PI), -1.0, 1.0)
+	var wav := _make_wav_16bit(buf, sr, false)
+	_sound_cache["proc_med_zip"] = wav
 	rng.seed = 67005
 	for i in range(n):
 		var t: float = float(i) / float(sr)

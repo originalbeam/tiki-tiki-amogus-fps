@@ -57,6 +57,7 @@ var is_cloaker_charging: bool = false
 var cloaker_charge_cd: float = 1.8
 var cloaker_retreat_timer: float = 0.0
 var cloaker_siren_player: AudioStreamPlayer3D = null
+var has_helmet: bool = false
 
 enum TargetType {
 	PLAYER
@@ -97,6 +98,7 @@ func _ready() -> void:
 	if audio_player:
 		audio_player.bus = "Weapons"
 	setup_type_attributes()
+	has_helmet = (enemy_type == EnemyType.YELLOW_HEAVY or enemy_type == EnemyType.BLACK_SHIELD or enemy_type == EnemyType.ORANGE_ENGINEER)
 	health = max_health
 	apply_materials()
 	setup_weapon_visuals()
@@ -730,7 +732,7 @@ func handle_melee_axe(delta: float, active_dist: float) -> void:
 				axe_hit_registered = true
 				if is_instance_valid(player) and global_position.distance_to(player.global_position) <= 2.4:
 					if player.has_method("take_damage"):
-						player.take_damage(melee_damage)
+						player.take_damage(melee_damage, global_position, false)
 					play_sfx(SoundEffects.create_axe_hit_sound())
 		else: # Recovery
 			if weapon_holder:
@@ -870,11 +872,21 @@ func spawn_standard_bullet() -> void:
 		VFXFactoryScript.spawn_enemy_muzzle_flash(get_parent(), spawn_pos, shoot_dir, Color(1.0, 0.72, 0.25), 0.72)
 		play_sfx(SoundEffects.create_pistol_sound(), -2.0)
 
-# Robust raycast check ignoring other enemies & own ballistic shield and hitting layer 1 (world)
+# Robust raycast check ignoring other enemies & own ballistic shield, blocked by RDG-2 smoke clouds and layer 1 (world)
 func has_line_of_sight() -> bool:
 	var target_center := get_current_target_center()
-	var space_state = get_world_3d().direct_space_state
 	var from_pos: Vector3 = global_position + Vector3(0, 1.1, 0)
+
+	# Active RDG-2 Smoke Clouds blind enemy LOS (while player sees through with FLIR!)
+	for sc in get_tree().get_nodes_in_group("smoke_cloud"):
+		if is_instance_valid(sc) and sc is Node3D:
+			var sc_pos: Vector3 = (sc as Node3D).global_position + Vector3(0, 1.4, 0)
+			var sc_rad: float = float(sc.get_meta("smoke_radius", 6.0))
+			var closest_pt: Vector3 = Geometry3D.get_closest_point_to_segment(sc_pos, from_pos, target_center)
+			if closest_pt.distance_to(sc_pos) <= sc_rad:
+				return false
+
+	var space_state = get_world_3d().direct_space_state
 	var query = PhysicsRayQueryParameters3D.create(from_pos, target_center)
 	query.collision_mask = 1 # World layer
 	var excl: Array[RID] = [get_rid()]
@@ -896,6 +908,56 @@ func play_sfx(stream: AudioStream, vol_db: float = 0.0) -> void:
 		audio_player.pitch_scale = randf_range(0.93, 1.07)
 		audio_player.volume_db = vol_db
 		audio_player.play()
+
+func take_damage_ex(amount: float, is_shotgun: bool = false, hit_pos: Vector3 = Vector3.INF, ap_mult: float = 1.0) -> String:
+	if health <= 0:
+		return "normal"
+	var hit_kind: String = "normal"
+	var dmg: float = amount
+	if is_finite(hit_pos.y):
+		var local_y: float = hit_pos.y - global_position.y
+		if local_y >= 1.16:
+			# Head / Visor zone!
+			if has_helmet and ap_mult < 1.45 and amount < 110.0:
+				# Armored helmet absorbs first standard headshot & flies off with a metallic ping!
+				has_helmet = false
+				hit_kind = "helmet_pop"
+				dmg = amount * 0.45
+				_pop_helmet_visual(hit_pos)
+			else:
+				# Clean x2.0 headshot crit (AP or high-caliber pierces helmet immediately; NO extra cash bonus!)
+				if has_helmet:
+					has_helmet = false
+					_pop_helmet_visual(hit_pos)
+				hit_kind = "headshot"
+				dmg = amount * 2.0
+
+	var will_kill: bool = (health - dmg) <= 0.0
+	take_damage(dmg, is_shotgun)
+	if hit_kind == "headshot":
+		return "headshot"
+	if hit_kind == "helmet_pop":
+		return "helmet_pop"
+	return "kill" if will_kill else "normal"
+
+func _pop_helmet_visual(hit_pos: Vector3) -> void:
+	play_sfx(SoundEffects.create_helmet_ping_sound(), 2.0)
+	var h_mesh := MeshInstance3D.new()
+	var sp := SphereMesh.new(); sp.radius = 0.34; sp.height = 0.34; sp.is_hemisphere = true
+	h_mesh.mesh = sp
+	var hm := StandardMaterial3D.new()
+	hm.albedo_color = Color(0.92, 0.48, 0.10) if enemy_type == EnemyType.ORANGE_ENGINEER else Color(0.16, 0.17, 0.19)
+	hm.metallic = 0.72; hm.roughness = 0.38
+	h_mesh.material_override = hm
+	get_tree().root.add_child(h_mesh)
+	h_mesh.global_position = global_position + Vector3(0, 1.55, 0)
+	var fly_dir: Vector3 = (h_mesh.global_position - hit_pos + Vector3(randf_range(-0.4, 0.4), 1.6, randf_range(-0.4, 0.4))).normalized()
+	var tw := h_mesh.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(h_mesh, "global_position", h_mesh.global_position + fly_dir * 2.8 + Vector3(0, -1.3, 0), 0.75).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(h_mesh, "rotation_degrees", Vector3(320, 240, 180), 0.75)
+	tw.chain().tween_interval(1.5)
+	tw.chain().tween_callback(h_mesh.queue_free)
 
 func take_damage(amount: float, _is_shotgun: bool = false) -> void:
 	if health <= 0:

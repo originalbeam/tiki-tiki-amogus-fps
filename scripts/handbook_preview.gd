@@ -24,6 +24,7 @@ const WeaponWorkbenchScript = preload("res://scripts/shop/weapon_workbench.gd")
 const BlackMinivanScript = preload("res://scripts/enemies/black_minivan.gd")
 const TigerTankScript = preload("res://scripts/enemies/tiger_tank.gd")
 const Mi24BossScript = preload("res://scripts/enemies/mi24_boss.gd")
+const TacticalGadgetsScript = preload("res://scripts/weapons/tactical_gadgets.gd")
 const RobotImpostorBossScript = preload("res://scripts/enemies/robot_impostor_boss.gd")
 
 @onready var viewport: SubViewport = $SubViewport
@@ -268,6 +269,30 @@ func show_item(item_id: String, ammo_mode: String = "") -> void:
 		"bandage":
 			current_model_node = PreviewItems.create_bandage()
 			camera.position = Vector3(0, 0.0, 0.48)
+		"ai2":
+			current_model_node = TacticalGadgetsScript.create_item_model("ai2")
+			current_model_node.scale = Vector3(2.4, 2.4, 2.4)
+			camera.position = Vector3(0, 0.12, 0.55)
+		"grizzly":
+			current_model_node = TacticalGadgetsScript.create_item_model("grizzly")
+			current_model_node.scale = Vector3(1.8, 1.8, 1.8)
+			camera.position = Vector3(0, 0.08, 0.72)
+		"frag_f1":
+			current_model_node = TacticalGadgetsScript.create_item_model("frag_f1")
+			current_model_node.scale = Vector3(2.4, 2.4, 2.4)
+			camera.position = Vector3(0, 0.04, 0.55)
+		"smoke_rdg2":
+			current_model_node = TacticalGadgetsScript.create_item_model("smoke_rdg2")
+			current_model_node.scale = Vector3(2.0, 2.0, 2.0)
+			camera.position = Vector3(0, 0.04, 0.62)
+		"mine_mon50":
+			current_model_node = TacticalGadgetsScript.create_item_model("mine_mon50")
+			current_model_node.scale = Vector3(2.0, 2.0, 2.0)
+			camera.position = Vector3(0, 0.10, 0.68)
+		"artillery_beacon":
+			current_model_node = TacticalGadgetsScript.create_item_model("artillery_beacon")
+			current_model_node.scale = Vector3(2.0, 2.0, 2.0)
+			camera.position = Vector3(0, 0.08, 0.65)
 		"medkit":
 			current_model_node = PreviewItems.create_medkit()
 			camera.position = Vector3(0, 0.0, 0.65)

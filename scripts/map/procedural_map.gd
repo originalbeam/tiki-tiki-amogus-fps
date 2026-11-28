@@ -31,6 +31,11 @@ var interactables_mgr: Node3D = null
 
 func _ready() -> void:
 	add_to_group("procedural_map")
+	# Ensure no leftover wrecks/mines/smoke persist across full map reloads or scene re-entries
+	for grp in ["tiger_wreck", "mi24_wreck", "player_mine", "smoke_cloud"]:
+		for old_n in get_tree().get_nodes_in_group(grp):
+			if is_instance_valid(old_n):
+				old_n.queue_free()
 	if GlobalSettings:
 		current_map_id = GlobalSettings.selected_map_id
 
@@ -62,8 +67,8 @@ func switch_map(new_map_id: String) -> void:
 		if is_instance_valid(p) and p.has_method("dismount_turret"):
 			p.dismount_turret()
 
-	# Clear permanent boss wrecks from previous biome when traveling to a new map
-	for grp in ["tiger_wreck", "mi24_wreck"]:
+	# Clear permanent boss wrecks & active mines/smoke from previous biome when traveling to a new map
+	for grp in ["tiger_wreck", "mi24_wreck", "player_mine", "smoke_cloud"]:
 		for wr in get_tree().get_nodes_in_group(grp):
 			if is_instance_valid(wr):
 				wr.queue_free()

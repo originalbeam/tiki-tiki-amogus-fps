@@ -171,6 +171,7 @@ func start_game_with_difficulty(diff: int) -> void:
 		GlobalSettings.set_difficulty(diff)
 		GlobalSettings.last_wave = 1
 		GlobalSettings.current_score = 0
+		GlobalSettings.tactical_inventory_state = {}
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 # --- Audio Settings ---

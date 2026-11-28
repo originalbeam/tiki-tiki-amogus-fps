@@ -27,6 +27,22 @@ const RPGRocketScript = preload("res://scripts/weapons/rpg_rocket.gd")
 const UGLGrenadeScript = preload("res://scripts/weapons/ugl_grenade.gd")
 const WeaponModVisualsScript = preload("res://scripts/weapons/models/weapon_mod_visuals.gd")
 const VFXFactoryScript = preload("res://scripts/effects/vfx_factory.gd")
+const TacticalGadgetsScript = preload("res://scripts/weapons/tactical_gadgets.gd")
+const TacticalInvScript = preload("res://scripts/player/tactical_inventory.gd")
+
+# Interruptible Consumable Use State (Bandage, AI-2, Grizzly, Vodka) & Equipped 3D Tactical Gadget ([6]-[0])
+var is_using_consumable: bool = false
+var consumable_slot_idx: int = -1
+var consumable_item_id: String = ""
+var consumable_item_name: String = ""
+var consumable_timer: float = 0.0
+var consumable_total_time: float = 1.0
+var consumable_model_node: Node3D = null
+
+var active_gadget_slot_idx: int = -1
+var active_gadget_id: String = ""
+var gadget_model_node: Node3D = null
+var gadget_action_cd: float = 0.0
 
 # Dynamic Slot-Based Arsenal (Slots 1-3 unlocked at start; Slots 4-5 unlockable for $600 each in Shop!)
 var weapons: Array[Weapon] = []
@@ -714,6 +730,220 @@ func unequip_slot(slot_idx: int) -> void:
 		set_active_model_visible(current_weapon_idx)
 	slots_updated.emit()
 
+func assign_weapon_to_slot(wid: String, slot_idx: int) -> void:
+	var w: Weapon = get_weapon_by_id(wid)
+	if w:
+		equip_weapon_to_slot(w, slot_idx)
+
+func unequip_weapon_slot(slot_idx: int) -> void:
+	unequip_slot(slot_idx)
+
+func get_slot_index_for_weapon(w: Weapon) -> int:
+	for i in range(weapon_slots.size()):
+		if weapon_slots[i] == w:
+			return i
+	return -1
+
+func emit_slots_state() -> void:
+	slots_updated.emit()
+
+func _get_player_tactical_inv() -> RefCounted:
+	var p: Node = owner
+	if p and "tactical_inv" in p:
+		return p.tactical_inv as RefCounted
+	return null
+
+func _get_hud_node() -> Node:
+	var p: Node = owner
+	if p and p.has_node("HUD"):
+		return p.get_node("HUD")
+	if is_inside_tree() and get_tree().root:
+		return get_tree().root.find_child("HUD", true, false)
+	return null
+
+func _emit_hitmarker_styled(style: String) -> void:
+	hit_enemy.emit()
+	var hud := _get_hud_node()
+	if hud and hud.has_method("show_hitmarker_styled"):
+		hud.show_hitmarker_styled(style)
+
+func _hide_all_firearm_models() -> void:
+	for fm in [ak47_model, shotgun_model, pistol_model, rpg_model, kar98k_model, pkm_model, l96a1_model, deagle_model, aa12_model, mg42_model]:
+		if fm:
+			fm.visible = false
+
+func start_consumable_use(g_slot_idx: int, item_id: String, info: Dictionary) -> void:
+	if is_using_consumable or is_quick_knifing:
+		return
+	unequip_gadget(false)
+	if is_reloading:
+		is_reloading = false
+		shotgun_cancel_reload = true
+		kar98k_cancel_reload = true
+	set_aiming(false)
+	_hide_all_firearm_models()
+
+	var tinv: RefCounted = _get_player_tactical_inv()
+	var dur_mult: float = tinv.get_med_duration_mult() if tinv else 1.0
+	var base_dur: float = float(info.get("duration", 1.8))
+
+	is_using_consumable = true
+	consumable_slot_idx = g_slot_idx
+	consumable_item_id = item_id
+	consumable_item_name = str(info.get("name", item_id))
+	consumable_total_time = maxf(0.45, base_dur * dur_mult)
+	consumable_timer = consumable_total_time
+	can_shoot = false
+
+	if consumable_model_node and is_instance_valid(consumable_model_node):
+		consumable_model_node.queue_free()
+	consumable_model_node = TacticalGadgetsScript.create_item_model(item_id)
+	consumable_model_node.position = Vector3(0.06, -0.14, -0.34)
+	consumable_model_node.scale = Vector3(1.15, 1.15, 1.15)
+	add_child(consumable_model_node)
+	_set_viewmodel_layers(consumable_model_node, 2)
+
+	play_sfx(SoundEffects.create_med_zip_sound(), 1.0)
+	var hud := _get_hud_node()
+	if hud and hud.has_method("update_consumable_progress"):
+		hud.update_consumable_progress(consumable_item_name, consumable_timer, consumable_total_time)
+
+func cancel_consumable_use(restore_weapon: bool = true) -> void:
+	if not is_using_consumable:
+		return
+	is_using_consumable = false
+	consumable_slot_idx = -1
+	consumable_item_id = ""
+	consumable_timer = 0.0
+	if consumable_model_node and is_instance_valid(consumable_model_node):
+		consumable_model_node.queue_free()
+	consumable_model_node = null
+	var hud := _get_hud_node()
+	if hud and hud.has_method("hide_consumable_progress"):
+		hud.hide_consumable_progress()
+	if restore_weapon:
+		set_active_model_visible(current_weapon_idx)
+		can_shoot = true
+
+func equip_gadget_slot(g_slot_idx: int, item_id: String) -> void:
+	if is_quick_knifing:
+		return
+	if is_using_consumable:
+		cancel_consumable_use(false)
+	if active_gadget_slot_idx == g_slot_idx and active_gadget_id == item_id:
+		# Pressing same slot again holsters gadget back to active firearm
+		unequip_gadget(true)
+		return
+	if is_reloading:
+		is_reloading = false
+		shotgun_cancel_reload = true
+		kar98k_cancel_reload = true
+	set_aiming(false)
+	_hide_all_firearm_models()
+
+	active_gadget_slot_idx = g_slot_idx
+	active_gadget_id = item_id
+	gadget_action_cd = 0.15
+
+	if gadget_model_node and is_instance_valid(gadget_model_node):
+		gadget_model_node.queue_free()
+	gadget_model_node = TacticalGadgetsScript.create_item_model(item_id)
+	gadget_model_node.position = Vector3(0.20, -0.18, -0.38)
+	gadget_model_node.scale = Vector3(1.15, 1.15, 1.15)
+	add_child(gadget_model_node)
+	_set_viewmodel_layers(gadget_model_node, 2)
+	play_sfx(SoundEffects.create_magazine_in_sound(), 1.25)
+
+	var hud := _get_hud_node()
+	if hud and hud.has_method("show_arena_toast"):
+		if item_id == "mine_mon50":
+			hud.show_arena_toast("💣 МОН-50 В РУКАХ — [ЛКМ] Установить на землю  |  [1–5] Вернуть оружие")
+		else:
+			hud.show_arena_toast("🎯 %s В РУКАХ — [ЛКМ] Дальний бросок  |  [ПКМ] Подкат  |  [1–5] Оружие" % str(TacticalInvScript.get_item_info(item_id).get("name", item_id)).to_upper())
+	if hud and hud.has_method("_refresh_eft_quickbar"):
+		hud._refresh_eft_quickbar()
+
+func unequip_gadget(restore_weapon: bool = true) -> void:
+	if active_gadget_slot_idx < 0:
+		return
+	active_gadget_slot_idx = -1
+	active_gadget_id = ""
+	if gadget_model_node and is_instance_valid(gadget_model_node):
+		gadget_model_node.queue_free()
+	gadget_model_node = null
+	if restore_weapon:
+		set_active_model_visible(current_weapon_idx)
+		can_shoot = true
+	var hud := _get_hud_node()
+	if hud and hud.has_method("_refresh_eft_quickbar"):
+		hud._refresh_eft_quickbar()
+
+func use_equipped_gadget(underhand: bool = false) -> void:
+	if active_gadget_slot_idx < 0 or gadget_action_cd > 0.0 or not camera:
+		return
+	var tinv: RefCounted = _get_player_tactical_inv()
+	if not tinv:
+		return
+	var entry = tinv.get_slot_entry(active_gadget_slot_idx)
+	if not (entry is Dictionary):
+		unequip_gadget(true)
+		return
+
+	var sapper_spd: float = tinv.get_gadget_speed_mult()
+	var iid: String = active_gadget_id
+	var fwd: Vector3 = -camera.global_transform.basis.z.normalized()
+
+	if iid == "mine_mon50":
+		# Place MON-50 Claymore Mine firmly on the ground ahead of the player
+		var sp_st := camera.get_world_3d().direct_space_state
+		var start_p: Vector3 = camera.global_position
+		var end_p: Vector3 = start_p + fwd * 3.6
+		var q := PhysicsRayQueryParameters3D.create(start_p, end_p)
+		q.collision_mask = 1
+		var p_body := owner as CollisionObject3D
+		if p_body:
+			q.exclude = [p_body.get_rid()]
+		var res := sp_st.intersect_ray(q)
+		var place_pos: Vector3
+		if not res.is_empty() and res.normal.y >= 0.45:
+			place_pos = res.position + Vector3(0, 0.02, 0)
+		else:
+			var p_pos: Vector3 = (owner as Node3D).global_position if owner is Node3D else camera.global_position
+			var flat_f := Vector3(fwd.x, 0.0, fwd.z).normalized()
+			place_pos = Vector3(p_pos.x + flat_f.x * 1.4, 0.02, p_pos.z + flat_f.z * 1.4)
+		var mine := TacticalGadgetsScript.ClaymoreMine.new()
+		var mine_parent: Node = get_tree().current_scene if get_tree().current_scene else get_tree().root
+		mine_parent.add_child(mine)
+		var yaw: float = atan2(-fwd.x, -fwd.z)
+		mine.init(place_pos, yaw, owner, self)
+		tinv.consume_one_from_slot(active_gadget_slot_idx)
+		gadget_action_cd = 0.55 / sapper_spd
+	else:
+		# Throw F-1 Frag, RDG-2 Smoke, or Artillery Beacon!
+		play_sfx(SoundEffects.create_pin_pull_sound(), 1.0)
+		var spawn_p: Vector3 = camera.global_position + fwd * 0.65 + Vector3(0, -0.05, 0)
+		var throw_spd: float = (9.5 if underhand else 19.5) * lerpf(1.0, 1.15, (sapper_spd - 1.0) * 2.0)
+		var lob_up: float = 0.14 if underhand else 0.24
+		var throw_vel: Vector3 = (fwd + Vector3(0, lob_up, 0)).normalized() * throw_spd
+		var proj := TacticalGadgetsScript.ThrownGrenade.new()
+		get_tree().root.add_child(proj)
+		proj.init(iid, spawn_p, throw_vel, owner, self)
+		tinv.consume_one_from_slot(active_gadget_slot_idx)
+		gadget_action_cd = 0.65 / sapper_spd
+
+	if owner and owner.has_method("sync_tactical_inventory_state"):
+		owner.sync_tactical_inventory_state()
+
+	# If stack is empty now, seamlessly return firearm to hands!
+	if tinv.get_slot_entry(active_gadget_slot_idx) == null:
+		unequip_gadget(true)
+	else:
+		# Subtle throw kick visual on next gadget in hand
+		if gadget_model_node:
+			gadget_model_node.position = Vector3(0.24, -0.34, -0.32)
+			var tw := create_tween()
+			tw.tween_property(gadget_model_node, "position", Vector3(0.20, -0.18, -0.38), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
 func _get_model_for_weapon_id(wid: String) -> Node3D:
 	match wid:
 		"ak47": return ak47_model
@@ -1137,9 +1367,43 @@ func adjust_ads_zoom(step: float) -> bool:
 # ==========================================
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
+	if gadget_action_cd > 0.0:
+		gadget_action_cd = maxf(0.0, gadget_action_cd - dt)
+
+	# Interruptible 3D Consumable Animation (Bandage / AI-2 / Grizzly / Vodka)
+	if is_using_consumable:
+		consumable_timer -= dt
+		if consumable_model_node and is_instance_valid(consumable_model_node):
+			var u: float = clampf(1.0 - consumable_timer / maxf(0.01, consumable_total_time), 0.0, 1.0)
+			if consumable_item_id == "vodka":
+				# Tilt bottle up toward mouth smoothly
+				consumable_model_node.position = Vector3(0.04, -0.10 + sin(u * PI) * 0.09, -0.28)
+				consumable_model_node.rotation_degrees = Vector3(lerpf(10.0, 58.0, sin(u * PI)), -15.0, 12.0)
+			else:
+				# Bandage / AI-2 / Grizzly working wrap / trauma kit motion
+				consumable_model_node.position = Vector3(0.04 + sin(u * TAU * 2.0) * 0.035, -0.14 + cos(u * TAU * 2.0) * 0.018, -0.34)
+				consumable_model_node.rotation_degrees = Vector3(14.0 + sin(u * TAU * 2.0) * 10.0, -20.0, sin(u * TAU) * 14.0)
+		var hud_c := _get_hud_node()
+		if hud_c and hud_c.has_method("update_consumable_progress"):
+			hud_c.update_consumable_progress(consumable_item_name, consumable_timer, consumable_total_time)
+		if consumable_timer <= 0.0:
+			var done_slot: int = consumable_slot_idx
+			is_using_consumable = false
+			consumable_slot_idx = -1
+			consumable_item_id = ""
+			if consumable_model_node and is_instance_valid(consumable_model_node):
+				consumable_model_node.queue_free()
+			consumable_model_node = null
+			if hud_c and hud_c.has_method("hide_consumable_progress"):
+				hud_c.hide_consumable_progress()
+			if owner and owner.has_method("complete_consumable_use"):
+				owner.complete_consumable_use(done_slot)
+			set_active_model_visible(current_weapon_idx)
+			can_shoot = true
+
 	if shoot_timer > 0.0:
 		shoot_timer -= dt
-		if shoot_timer <= 0.0 and not is_reloading and not is_switching and not is_quick_knifing:
+		if shoot_timer <= 0.0 and not is_reloading and not is_switching and not is_quick_knifing and not is_using_consumable:
 			can_shoot = true
 
 	# 3-Round Burst automatic follow-up firing
@@ -1169,9 +1433,11 @@ func _process(delta: float) -> void:
 		var decay_spd: float = (0.075 if shot_recovery_timer <= 0.0 else 0.025) * clampf(ergo_rec, 0.6, 1.6)
 		dynamic_spread_bloom = maxf(0.0, dynamic_spread_bloom - decay_spd * dt)
 		
-	# 1. Smooth S-curve ADS, UGL Mode & Tactical Sprint Low-Ready blending
+	# 1. Smooth S-curve ADS (boosted by Steady Hand perk), UGL Mode & Tactical Sprint Low-Ready blending
 	var target_ads: float = 1.0 if is_aiming else 0.0
-	ads_blend = lerpf(ads_blend, target_ads, dt * 14.0)
+	var tinv_p: RefCounted = _get_player_tactical_inv()
+	var ads_spd: float = 14.0 * (tinv_p.get_ads_speed_mult() if tinv_p else 1.0)
+	ads_blend = lerpf(ads_blend, target_ads, dt * ads_spd)
 	ugl_mode_blend = lerpf(ugl_mode_blend, 1.0 if is_ugl_mode else 0.0, dt * 11.0)
 	var want_sprint_pose: bool = is_sprinting_now and not is_aiming and not is_reloading and not is_reloading_ugl and not is_switching and not is_quick_knifing and (shoot_timer <= 0.0)
 	sprint_blend = lerpf(sprint_blend, 1.0 if want_sprint_pose else 0.0, dt * 9.0)
@@ -1629,7 +1895,13 @@ func switch_weapon(idx: int, animate: bool = true) -> void:
 		return
 	if not is_weapon_slot_unlocked(idx):
 		return
-	if idx == current_weapon_idx and current_weapon == weapon_slots[idx] and animate:
+	# Attempting to switch to any weapon immediately cancels any in-progress consumable animation WITHOUT effect!
+	var was_busy_item: bool = is_using_consumable or (active_gadget_slot_idx >= 0)
+	if is_using_consumable:
+		cancel_consumable_use(false)
+	if active_gadget_slot_idx >= 0:
+		unequip_gadget(false)
+	if idx == current_weapon_idx and current_weapon == weapon_slots[idx] and animate and not was_busy_item:
 		return
 	if is_reloading:
 		is_reloading = false
@@ -1641,12 +1913,14 @@ func switch_weapon(idx: int, animate: bool = true) -> void:
 	if animate:
 		is_switching = true
 		can_shoot = false
+		var tinv_sw: RefCounted = _get_player_tactical_inv()
+		var sw_mult: float = tinv_sw.get_reload_time_mult() if tinv_sw else 1.0
 		
 		# Dynamic holster sweep-down & cant
 		var tw_down := create_tween()
 		tw_down.set_parallel(true)
-		tw_down.tween_property(self, "draw_pos", Vector3(0.06, -0.34, 0.08), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw_down.tween_property(self, "draw_rot", Vector3(deg_to_rad(-28.0), deg_to_rad(-18.0), deg_to_rad(-20.0)), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw_down.tween_property(self, "draw_pos", Vector3(0.06, -0.34, 0.08), 0.13 * sw_mult).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw_down.tween_property(self, "draw_rot", Vector3(deg_to_rad(-28.0), deg_to_rad(-18.0), deg_to_rad(-20.0)), 0.13 * sw_mult).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		await tw_down.finished
 		
 		set_active_model_visible(idx)
@@ -1678,8 +1952,8 @@ func switch_weapon(idx: int, animate: bool = true) -> void:
 				
 		var tw_up := create_tween()
 		tw_up.set_parallel(true)
-		tw_up.tween_property(self, "draw_pos", Vector3.ZERO, draw_dur).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw_up.tween_property(self, "draw_rot", Vector3.ZERO, draw_dur).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw_up.tween_property(self, "draw_pos", Vector3.ZERO, draw_dur * sw_mult).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw_up.tween_property(self, "draw_rot", Vector3.ZERO, draw_dur * sw_mult).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		await tw_up.finished
 		
 		is_switching = false
@@ -1764,7 +2038,7 @@ func switch_slot(slot_num: int) -> void:
 # SHOOTING & SPRING-DAMPER FIRING IMPULSES
 # ==========================================
 func try_shoot(just_pressed: bool) -> void:
-	if not current_weapon or is_switching or is_quick_knifing:
+	if is_switching or is_quick_knifing:
 		return
 	var p_node: Node = owner
 	if p_node:
@@ -1778,6 +2052,21 @@ func try_shoot(just_pressed: bool) -> void:
 				return
 			if hud.has_node("ShopPanel") and hud.get_node("ShopPanel").visible:
 				return
+
+	# Clicking LMB while using Bandage/AI-2/Grizzly/Vodka cancels animation immediately without consuming item!
+	if is_using_consumable:
+		if just_pressed:
+			cancel_consumable_use(true)
+		return
+
+	# Holding an equipped tactical gadget ([6]-[0]): LMB throws / places it!
+	if active_gadget_slot_idx >= 0:
+		if just_pressed:
+			use_equipped_gadget(false)
+		return
+
+	if not current_weapon:
+		return
 		
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -1849,8 +2138,12 @@ func execute_shoot() -> void:
 	
 	var burst_v_mult: float = 1.0 + minf(float(consecutive_shots - 1), 8.0) * 0.055
 	var burst_h_mult: float = 1.0 + minf(float(consecutive_shots - 1), 8.0) * 0.095
-	var pitch_up: float = current_weapon.recoil_pitch * ads_m * burst_v_mult
-	var yaw_rnd: float = randf_range(-current_weapon.recoil_yaw, current_weapon.recoil_yaw) * ads_m * burst_h_mult
+	var crouch_rec_m: float = 0.78 if (owner and ("is_crouching" in owner) and bool(owner.is_crouching)) else 1.0
+	var tinv_rec: RefCounted = _get_player_tactical_inv()
+	var perk_rec_m: float = tinv_rec.get_recoil_mult() if tinv_rec else 1.0
+	var total_rec_m: float = ads_m * crouch_rec_m * perk_rec_m
+	var pitch_up: float = current_weapon.recoil_pitch * total_rec_m * burst_v_mult
+	var yaw_rnd: float = randf_range(-current_weapon.recoil_yaw, current_weapon.recoil_yaw) * total_rec_m * burst_h_mult
 	
 	# Punchy second-order spring velocity impulses tailored per firearm!
 	match wid:
@@ -2439,7 +2732,10 @@ func fire_pellet(from_pos: Vector3) -> void:
 		var h_spd: float = Vector2(p_owner.velocity.x, p_owner.velocity.z).length()
 		var move_norm: float = clampf(h_spd / 9.5, 0.0, 1.0)
 		move_sp_mult = 1.0 + move_norm * (0.28 if is_aiming else 0.65)
-	var eff_spread: float = (current_weapon.spread + dynamic_spread_bloom) * ads_sp_mult * move_sp_mult
+	var crouch_sp_mult: float = 0.72 if (p_owner and ("is_crouching" in p_owner) and bool(p_owner.is_crouching)) else 1.0
+	var tinv_sp: RefCounted = _get_player_tactical_inv()
+	var perk_sp_mult: float = tinv_sp.get_recoil_mult() if tinv_sp else 1.0
+	var eff_spread: float = (current_weapon.spread + dynamic_spread_bloom) * ads_sp_mult * move_sp_mult * crouch_sp_mult * perk_sp_mult
 	if not is_aiming and current_weapon.laser_enabled and current_weapon.has_mechanic("laser_sight"):
 		eff_spread *= float(current_weapon.active_mechanics.get("hipfire_spread_mult", 0.68))
 	var ap_mult: float = float(current_weapon.active_mechanics.get("armor_pen_mult", 1.0))
@@ -2507,7 +2803,8 @@ func fire_pellet(from_pos: Vector3) -> void:
 					hit_sound_player.pitch_scale = randf_range(1.12, 1.26)
 					hit_sound_player.play()
 			else:
-				# Standard ammo ricochets harmlessly off steel shield plate with metallic clang!
+				# Standard ammo ricochets harmlessly off steel shield plate with metallic clang & blue hitmarker!
+				_emit_hitmarker_styled("ricochet")
 				var ric := AudioStreamPlayer3D.new()
 				ric.bus = "SFX"
 				ric.stream = SoundEffects.create_tiger_ricochet_sound()
@@ -2608,11 +2905,20 @@ func fire_pellet(from_pos: Vector3) -> void:
 				else:
 					var factor: float = (dist - current_weapon.falloff_min_dist) / (current_weapon.falloff_max_dist - current_weapon.falloff_min_dist)
 					final_damage = lerpf(current_weapon.damage, current_weapon.damage * current_weapon.min_damage_mult, factor)
-			collider.take_damage(final_damage, current_weapon.is_shotgun or current_weapon.weapon_id == "aa12")
-			hit_enemy.emit()
+			var is_shg: bool = current_weapon.is_shotgun or current_weapon.weapon_id == "aa12"
+			var hit_style: String = "normal"
+			if collider.has_method("take_damage_ex"):
+				hit_style = collider.take_damage_ex(final_damage, is_shg, hit_pos, ap_mult)
+			else:
+				collider.take_damage(final_damage, is_shg)
+			_emit_hitmarker_styled("ricochet" if hit_style == "helmet_pop" else hit_style)
 			if hit_sound_player:
-				hit_sound_player.stream = SoundEffects.create_hit_sound()
-				hit_sound_player.pitch_scale = randf_range(1.15, 1.3)
+				if hit_style == "headshot":
+					hit_sound_player.stream = SoundEffects.create_headshot_crunch_sound()
+					hit_sound_player.pitch_scale = randf_range(0.96, 1.06)
+				else:
+					hit_sound_player.stream = SoundEffects.create_hit_sound()
+					hit_sound_player.pitch_scale = randf_range(1.15, 1.3)
 				hit_sound_player.play()
 	
 	spawn_tracer(from_pos, hit_pos)
@@ -2647,7 +2953,7 @@ func spawn_impact(pos: Vector3, normal: Vector3, is_blood: bool) -> void:
 # Uses dedicated anim_pos / anim_rot layer so recoil never fights reloads!
 # ==========================================
 func start_reload() -> void:
-	if is_reloading or is_reloading_ugl or is_quick_knifing or not current_weapon or current_weapon.is_melee:
+	if is_reloading or is_reloading_ugl or is_quick_knifing or is_using_consumable or active_gadget_slot_idx >= 0 or not current_weapon or current_weapon.is_melee:
 		return
 	if is_ugl_mode:
 		if current_weapon.has_mechanic("underbarrel_grenade_launcher"):
@@ -3292,9 +3598,12 @@ func reload_magazine_weapon() -> void:
 	var wid: String = reloading_w.weapon_id
 	var is_tactical: bool = reloading_w.has_round_in_chamber and (reloading_w.current_ammo > 0)
 	var max_cap: int = reloading_w.get_max_reload_capacity()
+	var tinv_rm: RefCounted = _get_player_tactical_inv()
+	var rm: float = tinv_rm.get_reload_time_mult() if tinv_rm else 1.0
 	
 	# Stage 1: Tactical inboard tilt showcasing magwell
 	var tw_tilt := create_tween()
+	tw_tilt.set_speed_scale(1.0 / rm)
 	tw_tilt.set_parallel(true)
 	if wid == "ak47" or wid == "aa12":
 		tw_tilt.tween_property(self, "anim_pos", Vector3(-0.045, -0.095, 0.04), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -3312,6 +3621,7 @@ func reload_magazine_weapon() -> void:
 		# Authentic AK rock-and-lock release: mag rocks FORWARD (-X) then pulls down!
 		play_sfx(SoundEffects.create_magazine_out_sound())
 		var tw_out := create_tween()
+		tw_out.set_speed_scale(1.0 / rm)
 		tw_out.tween_property(ak_magazine, "rotation:x", ak_mag_initial_rot.x - deg_to_rad(26.0), 0.13).set_trans(Tween.TRANS_QUAD)
 		tw_out.tween_property(ak_magazine, "position", ak_mag_initial_pos + Vector3(0, -0.26, -0.06), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		await tw_out.finished
@@ -3320,17 +3630,19 @@ func reload_magazine_weapon() -> void:
 			anim_pos = Vector3.ZERO; anim_rot = Vector3.ZERO
 			return
 			
-		await get_tree().create_timer(0.14).timeout
+		await get_tree().create_timer(0.14 * rm).timeout
 		# Fresh AK mag hooks front lug angled forward, then rocks back and locks!
 		ak_magazine.position = ak_mag_initial_pos + Vector3(0, -0.26, -0.05)
 		ak_magazine.rotation.x = ak_mag_initial_rot.x - deg_to_rad(28.0)
 		var tw_in := create_tween()
+		tw_in.set_speed_scale(1.0 / rm)
 		tw_in.tween_property(ak_magazine, "position", ak_mag_initial_pos, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw_in.tween_property(ak_magazine, "rotation:x", ak_mag_initial_rot.x, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		await tw_in.finished
 		play_sfx(SoundEffects.create_magazine_in_sound())
 		# Upward mag-lock rifle jolt!
 		var tw_j := create_tween()
+		tw_j.set_speed_scale(1.0 / rm)
 		tw_j.tween_property(self, "anim_pos:y", -0.072, 0.06)
 		tw_j.tween_property(self, "anim_pos:y", -0.095, 0.10)
 		await tw_j.finished
@@ -3511,6 +3823,10 @@ func quick_knife_attack() -> void:
 		var hud = player_node.get_node_or_null("HUD")
 		if hud and hud.has_node("ShopPanel") and hud.get_node("ShopPanel").visible:
 			return
+	if is_using_consumable:
+		cancel_consumable_use(false)
+	if active_gadget_slot_idx >= 0:
+		unequip_gadget(false)
 	if is_reloading:
 		if current_weapon and current_weapon.is_shotgun:
 			shotgun_cancel_reload = true
